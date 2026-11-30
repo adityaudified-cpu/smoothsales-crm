@@ -184,9 +184,49 @@ export function Confirm({ trigger, title, description, action = "Continue", dest
   );
 }
 
+const TRACK_KEYS = [
+  "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
+  "gclid", "gbraid", "wbraid", "fbclid", "fbc", "fbp", "landing_page", "referrer",
+];
+
+export function extractAttributionSummary(raw) {
+  if (!raw) return [];
+  let obj = null;
+  if (typeof raw === "object") {
+    obj = raw;
+  } else if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try { obj = JSON.parse(trimmed); } catch { obj = null; }
+    } else if (trimmed.includes("=")) {
+      const sp = new URLSearchParams(trimmed);
+      obj = Object.fromEntries(sp.entries());
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return [];
+  const lower = {};
+  Object.entries(obj).forEach(([k, v]) => {
+    if (v != null && String(v).trim() !== "") lower[String(k).toLowerCase()] = String(v).trim();
+  });
+  const landing = lower.landing_page || lower.page_url || lower.url || lower.submitted_url || lower.source_url;
+  if (landing && landing.includes("?")) {
+    try {
+      const qs = new URLSearchParams(landing.split("?")[1]);
+      qs.forEach((v, k) => {
+        const kl = k.toLowerCase();
+        if (v && !lower[kl]) lower[kl] = v;
+      });
+    } catch { /* ignore malformed url */ }
+  }
+  if (landing && !lower.landing_page) lower.landing_page = landing;
+  return TRACK_KEYS.map((k) => [k, lower[k]]).filter(([, v]) => Boolean(v));
+}
+
 export function PayloadDialog({ event, onClose }) {
-  let text = event?.payload ?? event?.rawPayload ?? "";
-  try { text = JSON.stringify(typeof text === "string" ? JSON.parse(text) : text, null, 2); } catch { /* form-encoded: show as sent */ }
+  let raw = event?.payload ?? event?.rawPayload ?? "";
+  let text = raw;
+  try { text = JSON.stringify(typeof raw === "string" ? JSON.parse(raw) : raw, null, 2); } catch { /* form-encoded: show as sent */ }
+  const attribution = extractAttributionSummary(raw);
   return (
     <Dialog open={!!event} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-xl">
@@ -194,7 +234,20 @@ export function PayloadDialog({ event, onClose }) {
           <DialogTitle>What was received</DialogTitle>
           <DialogDescription>{when(event?.receivedAt || event?.createdAt)}</DialogDescription>
         </DialogHeader>
-        <div className="max-h-[60vh] overflow-auto"><CodeBlock code={text || "(empty)"} label="payload" /></div>
+        {attribution.length > 0 && (
+          <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Captured UTM &amp; Click Attribution</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {attribution.map(([k, v]) => (
+                <div key={k} className="flex items-baseline gap-1.5 min-w-0 text-xs">
+                  <code className="font-mono text-[11px] text-muted-foreground shrink-0">{k}:</code>
+                  <span className="font-mono text-[11px] text-foreground truncate" title={v}>{v}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="max-h-[55vh] overflow-auto"><CodeBlock code={text || "(empty)"} label="payload" /></div>
       </DialogContent>
     </Dialog>
   );

@@ -221,7 +221,7 @@ export function LeadAttributionsModal({
                     <th className="py-3 px-4 w-[110px]"># / Status</th>
                     <th className="py-3 px-4 w-[140px]">Inbound Date</th>
                     <th className="py-3 px-4 w-[180px]">Channel & Source</th>
-                    <th className="py-3 px-4 w-[220px]">Campaign & Form</th>
+                    <th className="py-3 px-4 w-[240px]">Campaign, UTM &amp; Attribution</th>
                     <th className="py-3 px-4 min-w-[300px]">Submitted Inbound Data</th>
                   </tr>
                 </thead>
@@ -446,23 +446,93 @@ function AttributionTableRow({ attr, index, total }) {
         </div>
       </td>
 
-      {/* 4. Campaign & Form */}
+      {/* 4. Campaign, UTM & Click Tracking */}
       <td className="py-3.5 px-4">
-        <div className="flex flex-col gap-1 min-w-[180px]">
-          {attr.campaignName ? (
+        <div className="flex flex-col gap-1.5 min-w-[200px] max-w-[280px]">
+          {(attr.campaignName || attr.utmCampaign) ? (
             <div className="flex items-start gap-1.5">
               <Megaphone className="h-3 w-3 text-primary shrink-0 mt-0.5" />
               <span
                 className="font-semibold text-foreground leading-tight line-clamp-2"
-                title={attr.campaignName}
+                title={attr.campaignName || attr.utmCampaign}
               >
-                {attr.campaignName}
+                {attr.campaignName || attr.utmCampaign}
               </span>
             </div>
+          ) : (attr.utmSource || attr.utmMedium || attr.gclid || attr.fbc || attr.landingPage) ? (
+            <span className="font-semibold text-foreground text-[11px]">
+              {[attr.utmSource, attr.utmMedium].filter(Boolean).join(" / ") || "Tracked Web Visit"}
+            </span>
           ) : (
             <span className="text-muted-foreground italic text-[11px]">
               Direct Inbound
             </span>
+          )}
+
+          {(attr.utmSource || attr.utmMedium || attr.utmTerm || attr.utmContent) && (
+            <div className="flex flex-wrap gap-1">
+              {attr.utmSource && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-muted text-[10px] font-mono text-foreground border border-border/60">
+                  <span className="text-muted-foreground">src:</span>{attr.utmSource}
+                </span>
+              )}
+              {attr.utmMedium && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-muted text-[10px] font-mono text-foreground border border-border/60">
+                  <span className="text-muted-foreground">med:</span>{attr.utmMedium}
+                </span>
+              )}
+              {attr.utmTerm && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-muted text-[10px] font-mono text-foreground border border-border/60">
+                  <span className="text-muted-foreground">term:</span>{attr.utmTerm}
+                </span>
+              )}
+              {attr.utmContent && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-muted text-[10px] font-mono text-foreground border border-border/60">
+                  <span className="text-muted-foreground">cnt:</span>{attr.utmContent}
+                </span>
+              )}
+            </div>
+          )}
+
+          {(attr.gclid || attr.gbraid || attr.wbraid || attr.fbc || attr.fbp) && (
+            <div className="flex flex-wrap gap-1">
+              {attr.gclid && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-mono border border-primary/20 max-w-[240px] truncate" title={`GCLID: ${attr.gclid}`}>
+                  gclid: {attr.gclid}
+                </span>
+              )}
+              {attr.gbraid && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-mono border border-primary/20 max-w-[200px] truncate" title={`GBRAID: ${attr.gbraid}`}>
+                  gbraid: {attr.gbraid}
+                </span>
+              )}
+              {attr.wbraid && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-mono border border-primary/20 max-w-[200px] truncate" title={`WBRAID: ${attr.wbraid}`}>
+                  wbraid: {attr.wbraid}
+                </span>
+              )}
+              {attr.fbc && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 text-[10px] font-mono border border-blue-500/20 max-w-[220px] truncate" title={`FBC: ${attr.fbc}`}>
+                  fbc: {attr.fbc}
+                </span>
+              )}
+              {attr.fbp && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 text-[10px] font-mono border border-blue-500/20 max-w-[200px] truncate" title={`FBP: ${attr.fbp}`}>
+                  fbp: {attr.fbp}
+                </span>
+              )}
+            </div>
+          )}
+
+          {attr.landingPage && (
+            <div className="text-[10px] font-mono text-muted-foreground truncate" title={attr.landingPage}>
+              Page: <span className="text-foreground">{attr.landingPage}</span>
+            </div>
+          )}
+          {attr.referrer && (
+            <div className="text-[10px] font-mono text-muted-foreground truncate" title={attr.referrer}>
+              Ref: <span className="text-foreground">{attr.referrer}</span>
+            </div>
           )}
 
           {attr.formName && (

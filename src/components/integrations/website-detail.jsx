@@ -16,7 +16,20 @@ import { DeliveryLog } from "./delivery-log";
 import { CodeBlock, Confirm, CopyField, DetailShell, LoadError, Panel, Rows, Saving, ago, useIntegration } from "./shared";
 
 const TARGETS = [["name", "Full name"], ["firstName", "First name"], ["lastName", "Last name"], ["phone", "Phone"], ["email", "Email"],
-  ["city", "City"], ["company", "Company"], ["message", "Message"], ["budget", "Budget"]];
+  ["city", "City"], ["company", "Company"], ["message", "Message"], ["budget", "Budget"],
+  ["utm_source", "UTM Source"], ["utm_medium", "UTM Medium"], ["utm_campaign", "UTM Campaign"],
+  ["utm_term", "UTM Term"], ["utm_content", "UTM Content"], ["gclid", "GCLID"], ["landing_page", "Landing page"], ["referrer", "Referrer"]];
+
+const SAMPLE_TEST_UTM = {
+  utm_source: "google",
+  utm_medium: "cpc",
+  utm_campaign: "brand_search_2026",
+  utm_term: "crm_software",
+  utm_content: "hero_ad_v1",
+  gclid: "EAIaIQobChMI-sample-gclid",
+  landing_page: "https://example.com/pricing?utm_source=google&utm_medium=cpc&utm_campaign=brand_search_2026",
+  referrer: "https://www.google.com/",
+};
 
 function snippets(url, origin) {
   return {
@@ -52,7 +65,12 @@ export function WebsiteDetail() {
   const [creating, setCreating] = useState(false);
   const [origin, setOrigin] = useState("");
   const [f, setF] = useState(null);
-  const [test, setTest] = useState({ name: "Test Lead", phone: "", email: "", message: "Test from Integrations" });
+  const [test, setTest] = useState({
+    name: "Test Lead", phone: "", email: "", message: "Test from Integrations",
+    utm_source: "", utm_medium: "", utm_campaign: "", utm_term: "", utm_content: "",
+    gclid: "", landing_page: "", referrer: "",
+  });
+  const [showTestUtm, setShowTestUtm] = useState(false);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState(null);
   const [logKey, setLogKey] = useState(0);
@@ -98,7 +116,10 @@ export function WebsiteDetail() {
     setSending(true);
     setResult(null);
     try {
-      setResult(await testLead("website", { payload: test }));
+      const cleanPayload = Object.fromEntries(
+        Object.entries(test).filter(([, v]) => typeof v === "string" ? v.trim() !== "" : v != null)
+      );
+      setResult(await testLead("website", { payload: cleanPayload }));
       toast.success("Test lead created");
       setLogKey((k) => k + 1);
     } catch (err) {
@@ -151,9 +172,38 @@ export function WebsiteDetail() {
                     <Input id={`wt-${k}`} type={type} value={test[k]} onChange={(e) => setTest((s) => ({ ...s, [k]: e.target.value }))} className="h-8 text-xs" />
                   </div>
                 ))}
+                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/60">
+                  <button type="button" onClick={() => setShowTestUtm((v) => !v)}
+                    className="text-xs font-medium text-primary hover:underline underline-offset-2">
+                    {showTestUtm ? "Hide UTM & click tracking fields" : "+ Add UTM & click tracking fields"}
+                  </button>
+                  <button type="button" onClick={() => { setShowTestUtm(true); setTest((s) => ({ ...s, ...SAMPLE_TEST_UTM })); }}
+                    className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2">
+                    Fill sample UTM + GCLID
+                  </button>
+                </div>
+                {showTestUtm && (
+                  <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-md border border-border/70 bg-muted/20 p-3">
+                    {[
+                      ["utm_source", "utm_source (e.g. google)"],
+                      ["utm_medium", "utm_medium (e.g. cpc)"],
+                      ["utm_campaign", "utm_campaign"],
+                      ["utm_term", "utm_term"],
+                      ["utm_content", "utm_content"],
+                      ["gclid", "gclid"],
+                      ["landing_page", "landing_page URL"],
+                      ["referrer", "referrer URL"],
+                    ].map(([k, label]) => (
+                      <div key={k} className="space-y-1">
+                        <Label htmlFor={`wt-${k}`} className="text-[11px] font-mono text-muted-foreground">{label}</Label>
+                        <Input id={`wt-${k}`} type="text" value={test[k]} onChange={(e) => setTest((s) => ({ ...s, [k]: e.target.value }))} className="h-7 text-xs font-mono" />
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-foreground" role="status">
-                    {result && <>Saved as <Link className="underline underline-offset-2" href={`/leads/customers/${result.leadId}`}>{result.name}</Link>{result.assignedTo ? `, assigned to ${result.assignedTo}` : ", not assigned"}.</>}
+                    {result && <>Saved as <Link className="underline underline-offset-2 font-medium text-primary" href={`/leads/active/${result.leadId}`}>{result.name}</Link>{result.assignedTo ? `, assigned to ${result.assignedTo}` : ", not assigned"}.</>}
                   </p>
                   <Button type="submit" size="sm" variant="outline" disabled={sending || (!test.phone.trim() && !test.email.trim())}><Saving on={sending} /> Send test</Button>
                 </div>
@@ -162,6 +212,17 @@ export function WebsiteDetail() {
           </div>
 
           <Panel id="code" title="Add it to your website" description="A phone number or an email is required. The hidden _gotcha field catches bots.">
+            {!freshUrl && hasUrl && (
+              <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                For security, your secret webhook URL is only displayed in full when generated. Replace <code className="font-mono text-foreground">PASTE_YOUR_WEBHOOK_URL</code> below with your saved URL, or click <strong className="text-foreground">Replace URL</strong> above to generate a new one.
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="font-medium text-foreground">Auto-captured for 90 days:</span>
+              {["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "gbraid", "wbraid", "fbclid", "fbc", "fbp", "landing_page", "referrer"].map((tag) => (
+                <code key={tag} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10.5px] text-foreground">{tag}</code>
+              ))}
+            </div>
             <Tabs defaultValue="script">
               <TabsList className="h-auto flex-wrap">
                 <TabsTrigger value="script">Script (recommended)</TabsTrigger>

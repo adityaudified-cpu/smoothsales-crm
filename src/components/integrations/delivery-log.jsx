@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { listWebhookAudit, reprocessWebhook } from "@/lib/api/integrations";
-import { Empty, LoadError, Panel, PayloadDialog, Rows, Saving, Status, ago, when } from "./shared";
+import { Empty, LoadError, Panel, PayloadDialog, Rows, Saving, Status, ago, extractAttributionSummary, when } from "./shared";
 
 const STATUS = {
   RECEIVED: ["info", "Received"],
@@ -82,14 +82,27 @@ export function DeliveryLog({ source, title = "Deliveries", description, emptyTe
         <ul className="divide-y divide-border border-y border-border">
           {shown.map((e) => {
             const [tone, label] = STATUS[e.status] || ["muted", e.status];
+            const attrTags = extractAttributionSummary(e.payload ?? e.rawPayload).filter(([k]) =>
+              ["utm_source", "utm_medium", "utm_campaign", "gclid", "fbclid"].includes(k)
+            );
             return (
               <li key={e.id} className="py-2 grid gap-x-4 gap-y-1 sm:grid-cols-[7rem_1fr_auto] items-center">
                 <Status tone={tone}>{label}</Status>
-                <div className="min-w-0">
+                <div className="min-w-0 space-y-1">
                   <p className="text-sm text-foreground">
                     {showSource && <span className="font-mono text-xs mr-2">{e.source?.toLowerCase()}</span>}
                     <span className="text-muted-foreground" title={when(e.receivedAt)}>{ago(e.receivedAt)}</span>
                   </p>
+                  {attrTags.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {attrTags.map(([k, v]) => (
+                        <span key={k} className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[10.5px] text-foreground max-w-[220px] truncate" title={`${k}: ${v}`}>
+                          <span className="text-muted-foreground">{k}:</span>
+                          <span className="truncate">{v}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   {e.error && <p className="text-xs text-foreground break-words">{e.error}</p>}
                 </div>
                 <div className="flex gap-1">

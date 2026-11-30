@@ -1009,6 +1009,15 @@ export default function LeadDetailPage() {
               {lead?.utm_medium && (
                 <InfoRow label="UTM Medium" value={lead.utm_medium} mono />
               )}
+              {lead?.utm_campaign && (
+                <InfoRow label="UTM Campaign" value={lead.utm_campaign} mono />
+              )}
+              {lead?.utm_term && (
+                <InfoRow label="UTM Term" value={lead.utm_term} mono />
+              )}
+              {lead?.utm_content && (
+                <InfoRow label="UTM Content" value={lead.utm_content} mono />
+              )}
               {(lead?.sourceCampaignId || lead?.source_campaign_id) && (
                 <InfoRow label="Google Campaign ID" value={String(lead.sourceCampaignId || lead.source_campaign_id)} mono />
               )}
@@ -1018,8 +1027,14 @@ export default function LeadDetailPage() {
               {lead?.gclid && (
                 <InfoRow label="Google Click ID (GCLID)" value={lead.gclid} mono />
               )}
-              {(lead?.website_domain || lead?.submitted_url) && (
-                <InfoRow label="Website Domain" value={lead?.website_domain || lead?.submitted_url} />
+              {lead?.fbc && (
+                <InfoRow label="Meta Click ID (FBC)" value={lead.fbc} mono />
+              )}
+              {(lead?.landing_page || lead?.submitted_url || lead?.website_domain) && (
+                <InfoRow label="Landing Page" value={lead?.landing_page || lead?.submitted_url || lead?.website_domain} mono />
+              )}
+              {lead?.referrer && (
+                <InfoRow label="Referrer" value={lead.referrer} mono />
               )}
               {lead?.source_level_3 && (
                 <InfoRow label="Segment" value={lead.source_level_3} />
