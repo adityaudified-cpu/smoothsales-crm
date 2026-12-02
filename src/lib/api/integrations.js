@@ -70,6 +70,11 @@ export const conversionsApi = {
   list: (destination, { status, page = 0, size = 25 } = {}) =>
     apiRequest(`/integrations/conversions/${destination}/events`, { query: { ...(status ? { status } : {}), page, size } }),
   retry: (id) => apiRequest(`/integrations/conversions/events/${id}/retry`, { method: "POST" }),
+  /** Everything reported for one lead, plus what its current stage would send to META / GOOGLE. */
+  forLead: (customerId) => apiRequest(`/integrations/conversions/lead/${customerId}`),
+  /** Report the lead's current stage now; resolves with the platform's outcome. */
+  sendNow: (customerId, destination) =>
+    apiRequest(`/integrations/conversions/lead/${customerId}/send`, { method: "POST", query: { destination } }),
 };
 
 /**

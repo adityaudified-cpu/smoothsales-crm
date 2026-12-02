@@ -106,6 +106,7 @@ import { DISPOSITION_TO_API } from "@/lib/api/mappers";
 import { decodeLeadId, encodeLeadId } from "@/lib/lead-id-codec";
 import { LeadAttributionsModal, OccurrenceCountBadge } from "@/components/leads/LeadAttributionsModal";
 import { useCallOutcome } from "@/lib/call-outcome-context";
+import { LeadConversionsCard } from "@/components/leads/lead-conversions-card";
 import { WebsiteChatPanel } from "@/components/leads/website-chat-panel";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -1486,6 +1487,9 @@ export default function LeadDetailPage() {
               </Button>
             </CardContent>
           </Card>
+
+          {/* Ad conversions (Meta Conversions API / Google) */}
+          {isApiMode() && /^[0-9a-f-]{36}$/i.test(String(lead.id)) && <LeadConversionsCard customerId={String(lead.id)} />}
 
           {/* Documents */}
           <Card

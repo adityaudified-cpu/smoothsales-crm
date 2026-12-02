@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, RotateCw } from "lucide-react";
+import { FileJson, RefreshCw, RotateCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { conversionsApi } from "@/lib/api/integrations";
-import { Empty, LoadError, Panel, Rows, STAGES, Saving, Status, ago, stageLabel, when } from "./shared";
+import { encodeLeadId } from "@/lib/lead-id-codec";
+import { CodeBlock, Empty, LoadError, Panel, Rows, STAGES, Saving, Status, ago, stageLabel, when } from "./shared";
 
-const STATUS = {
+export const CONVERSION_STATUS = {
   PENDING: ["info", "Waiting"],
   SENDING: ["info", "Sending"],
   SENT: ["success", "Sent"],
@@ -18,6 +20,104 @@ const STATUS = {
   REJECTED: ["destructive", "Rejected"],
   SKIPPED: ["muted", "Skipped"],
 };
+const STATUS = CONVERSION_STATUS;
+
+/** Plain-language names for the identifiers Meta / Google match a lead on. */
+export const MATCH_KEY_LABELS = {
+  lead_id: "Meta lead ID",
+  em: "Email",
+  ph: "Phone",
+  fn: "First name",
+  ln: "Last name",
+  ct: "City",
+  country: "Country",
+  external_id: "CRM lead ID",
+  fbc: "Click ID (fbc)",
+  fbp: "Browser ID (fbp)",
+  gclid: "GCLID",
+  gbraid: "GBRAID",
+  wbraid: "WBRAID",
+  emailAddress: "Email",
+  phoneNumber: "Phone",
+};
+
+export function MatchKeys({ keys }) {
+  if (!keys?.length) return null;
+  return (
+    <ul className="flex flex-wrap gap-1" aria-label="Matched by">
+      {keys.map((k) => (
+        <li key={k} className="rounded-sm border border-border bg-muted/40 px-1.5 py-0.5 text-2xs font-medium text-foreground">
+          {MATCH_KEY_LABELS[k] || k}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const pretty = (raw) => {
+  if (!raw) return "";
+  try { return JSON.stringify(typeof raw === "string" ? JSON.parse(raw) : raw, null, 2); } catch { return String(raw); }
+};
+
+/** The exact exchange with the platform for one conversion: what was sent and what came back. */
+export function ConversionDetailDialog({ event, platform, onClose }) {
+  const [tone, label] = STATUS[event?.status] || ["muted", event?.status];
+  return (
+    <Dialog open={!!event} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{event ? `${stageLabel(event.stage)} → ${event.eventName}` : "Conversion"}</DialogTitle>
+          <DialogDescription>What the CRM sent to {platform} for this lead, and {platform}&apos;s answer.</DialogDescription>
+        </DialogHeader>
+        {event && (
+          <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
+            <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-xs">
+              {[
+                ["Status", <Status key="s" tone={tone}>{label}</Status>],
+                ["Triggered", event.trigger === "MANUAL" ? "By hand" : "Stage change"],
+                ["Attempts", event.attempts],
+                ["Stage reached", when(event.eventTime)],
+                ["Last attempt", event.lastAttemptAt ? when(event.lastAttemptAt) : "Not yet"],
+                ["Sent", event.sentAt ? when(event.sentAt) : "—"],
+                ["HTTP status", event.responseCode ?? "—"],
+                [platform === "Meta" ? "fbtrace_id" : "Request ID", event.providerRef || "—"],
+                ...(event.status === "FAILED" && event.nextAttemptAt ? [["Next try", when(event.nextAttemptAt)]] : []),
+              ].map(([k, v]) => (
+                <div key={k} className="min-w-0">
+                  <dt className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">{k}</dt>
+                  <dd className="mt-0.5 text-foreground font-mono break-all">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            {event.error && (
+              <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-foreground break-words">
+                {event.error}
+              </div>
+            )}
+            {event.matchKeys?.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">Matched by</p>
+                <MatchKeys keys={event.matchKeys} />
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <p className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">Sent to {platform}</p>
+              {event.request ? <CodeBlock code={pretty(event.request)} label="request" />
+                : <p className="text-xs text-muted-foreground">Nothing was sent yet{event.status === "SKIPPED" ? " — the lead was skipped before sending." : "."}</p>}
+              {event.request && <p className="text-2xs text-muted-foreground">Hashed values are shortened here. The access token is never stored.</p>}
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">{platform}&apos;s answer</p>
+              {event.response ? <CodeBlock code={pretty(event.response)} label="response" />
+                : <p className="text-xs text-muted-foreground">{event.responseCode ? `${platform} answered HTTP ${event.responseCode} with an empty body.`
+                  : event.request ? `No answer received (${platform} could not be reached).` : "No answer yet."}</p>}
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /** Stage → event/action editor shared by Meta and Google. */
 export function StageMap({ value, onChange, columnLabel, placeholder, inputMode, hint }) {
@@ -45,6 +145,7 @@ export function ConversionLog({ destination, platform }) {
   const [page, setPage] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [retrying, setRetrying] = useState(null);
+  const [open, setOpen] = useState(null);
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -116,18 +217,27 @@ export function ConversionLog({ destination, platform }) {
                         {stageLabel(e.stage)} <span className="text-muted-foreground">→</span> <span className="font-mono text-xs">{e.eventName}</span>
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        <Link className="underline underline-offset-2 hover:text-foreground" href={`/leads/customers/${e.customerId}`}>Open lead</Link>
+                        <Link className="font-medium text-foreground underline underline-offset-2 hover:text-primary rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          href={`/leads/active/${encodeLeadId(e.customerId)}`}>{e.leadName || "Open lead"}</Link>
                         {" · "}<span title={when(e.eventTime)}>{ago(e.eventTime)}</span>
+                        {e.trigger === "MANUAL" && " · sent by hand"}
                         {e.attempts > 1 && ` · ${e.attempts} tries`}
+                        {e.responseCode && ` · HTTP ${e.responseCode}`}
                         {e.status === "FAILED" && e.nextAttemptAt && ` · next try ${new Date(e.nextAttemptAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
                       </p>
                       {e.error && <p className="text-xs text-foreground break-words">{e.error}</p>}
+                      <MatchKeys keys={e.matchKeys} />
                     </div>
-                    {["REJECTED", "SKIPPED", "FAILED"].includes(e.status) && (
-                      <Button variant="outline" size="sm" onClick={() => retry(e.id)} disabled={retrying === e.id}>
-                        {retrying === e.id ? <Saving on /> : <RotateCw />} Retry
+                    <div className="flex items-center gap-1.5">
+                      <Button variant="ghost" size="sm" onClick={() => setOpen(e)} aria-label={`Show what was sent for ${e.leadName || "this lead"}`}>
+                        <FileJson /> Details
                       </Button>
-                    )}
+                      {["REJECTED", "SKIPPED", "FAILED"].includes(e.status) && (
+                        <Button variant="outline" size="sm" onClick={() => retry(e.id)} disabled={retrying === e.id}>
+                          {retrying === e.id ? <Saving on /> : <RotateCw />} Retry
+                        </Button>
+                      )}
+                    </div>
                   </li>
                 );
               })}
@@ -142,6 +252,7 @@ export function ConversionLog({ destination, platform }) {
           )}
         </>
       )}
+      <ConversionDetailDialog event={open} platform={platform} onClose={() => setOpen(null)} />
     </Panel>
   );
 }
