@@ -247,7 +247,7 @@ export default function WhatsAppConnectPage() {
       setSettings(await whatsappInboxApi.updateSettings({ inboundAutoLead: v }));
     } catch (e) {
       setSettings(prev);
-      toast.error(e?.message || "Only admins can change this");
+      toast.error(e?.status === 403 ? "Only admins can change this" : e?.message || "Could not save the setting");
     }
   };
 
@@ -269,18 +269,25 @@ export default function WhatsAppConnectPage() {
                 <RefreshCw className={cn(syncing && "animate-spin")} /> Sync templates
               </Button>
             )}
-            <Button variant="outline" size="sm" onClick={() => setConnectOpen(true)}><Cloud /> Add Business API number</Button>
-            <Button size="sm" onClick={() => openQr(null)} disabled={qrOff} title={qrOff ? "QR linking is not set up on the server" : undefined}>
-              <QrCode /> Link by QR code
-            </Button>
+            <Button variant={qrOff ? "default" : "outline"} size="sm" onClick={() => setConnectOpen(true)}><Cloud /> Add Business API number</Button>
+            {!qrOff && (
+              <Button size="sm" onClick={() => openQr(null)} disabled={qrEnabled === null}>
+                <QrCode /> Link by QR code
+              </Button>
+            )}
           </div>
         </header>
 
         {qrOff && (
-          <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
-            <AlertTriangle className="h-4 w-4 text-warning shrink-0" aria-hidden />
-            QR linking is turned off on this server. Your admin needs to run the WhatsApp QR service (whatsapp-bridge) and set WA_BRIDGE_SECRET.
-          </p>
+          <div role="status" className="flex items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+            <div className="space-y-0.5">
+              <p className="text-sm font-medium text-foreground">Linking a number by QR code is not available yet</p>
+              <p className="text-xs text-muted-foreground">
+                You can add a WhatsApp Business API number now. QR linking starts working once the server administrator turns on the WhatsApp QR service.
+              </p>
+            </div>
+          </div>
         )}
 
         {/* Numbers register */}
@@ -313,19 +320,30 @@ export default function WhatsAppConnectPage() {
               <Button variant="outline" size="sm" onClick={refreshAccounts}>Retry</Button>
             </div>
           ) : accounts.length === 0 ? (
-            <div className="px-4 py-10 grid sm:grid-cols-2 gap-3 max-w-2xl mx-auto">
-              <button type="button" onClick={() => openQr(null)} disabled={qrOff}
-                className="text-left rounded-lg border border-primary/40 bg-accent/60 p-4 space-y-1.5 transition-colors hover:bg-accent disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <QrCode className="h-5 w-5 text-primary" aria-hidden />
-                <span className="block text-sm font-semibold">Personal or Business app number</span>
-                <span className="block text-xs text-muted-foreground">Scan a QR code, like WhatsApp Web. Ready in a minute, keeps working on the phone.</span>
-              </button>
-              <button type="button" onClick={() => setConnectOpen(true)}
-                className="text-left rounded-lg border border-border p-4 space-y-1.5 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <Cloud className="h-5 w-5 text-muted-foreground" aria-hidden />
-                <span className="block text-sm font-semibold">WhatsApp Business API number</span>
-                <span className="block text-xs text-muted-foreground">Meta Cloud API: approved templates and large campaigns. Needs Meta Business Manager.</span>
-              </button>
+            <div className="px-4 py-10 sm:px-6 space-y-4 max-w-2xl mx-auto">
+              <div className="text-center space-y-1">
+                <p className="text-sm font-semibold text-foreground">No numbers linked yet</p>
+                <p className="text-xs text-muted-foreground">Add your first number to start chatting and running campaigns.</p>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <button type="button" onClick={() => openQr(null)} disabled={qrOff || qrEnabled === null}
+                  className={cn("text-left rounded-lg border p-4 space-y-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    qrOff ? "cursor-not-allowed border-dashed border-border bg-muted/30" : "border-primary/40 bg-accent/60 hover:bg-accent")}>
+                  <QrCode className={cn("h-5 w-5", qrOff ? "text-muted-foreground" : "text-primary")} aria-hidden />
+                  <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+                    Personal or Business app number
+                    {qrOff && <span className="rounded-sm border border-border px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">Not available yet</span>}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">Scan a QR code, like WhatsApp Web. Ready in a minute, keeps working on the phone.</span>
+                </button>
+                <button type="button" onClick={() => setConnectOpen(true)}
+                  className={cn("text-left rounded-lg border p-4 space-y-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    qrOff ? "border-primary/40 bg-accent/60 hover:bg-accent" : "border-border hover:bg-muted/60")}>
+                  <Cloud className={cn("h-5 w-5", qrOff ? "text-primary" : "text-muted-foreground")} aria-hidden />
+                  <span className="block text-sm font-semibold text-foreground">WhatsApp Business API number</span>
+                  <span className="block text-xs text-muted-foreground">Meta Cloud API: approved templates and large campaigns. Needs Meta Business Manager.</span>
+                </button>
+              </div>
             </div>
           ) : (
             <ul className="divide-y divide-border">
@@ -342,7 +360,7 @@ export default function WhatsAppConnectPage() {
 
         <div className="grid lg:grid-cols-[1fr_1.4fr] gap-6 items-start">
           {/* Workspace lead rule */}
-          <section className="rounded-lg border border-border bg-card p-4 space-y-3" aria-labelledby="rules-h">
+          <section className="rounded-lg border border-border bg-card p-5 space-y-3" aria-labelledby="rules-h">
             <h2 id="rules-h" className="text-sm font-semibold">New people who message you</h2>
             <label className="flex items-start justify-between gap-4">
               <span className="space-y-0.5">

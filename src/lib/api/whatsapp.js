@@ -226,14 +226,14 @@ export function subscribeInboundMessages(onEvent) {
   return onTenantTopic("whatsapp.conversations", onEvent);
 }
 
-/** A number changed (QR linked, logged out, …): receives the account view. */
-export function subscribeAccountChanges(onChange) {
-  return onTenantTopic("whatsapp.accounts", onChange);
-}
-
 /** Website live chat: { type: "chat.started" | "chat.message" | "chat.status", conversationId, customerId, message?, ... }. */
 export function subscribeWebsiteChat(onEvent) {
   return onTenantTopic("website.chat", onEvent);
+}
+
+/** A number changed (QR linked, logged out, …): receives the account view. */
+export function subscribeAccountChanges(onChange) {
+  return onTenantTopic("whatsapp.accounts", onChange);
 }
 
 /** Live campaign counters. onProgress receives { campaignId, status, sentCount, ... }. */
