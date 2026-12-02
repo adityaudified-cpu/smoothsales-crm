@@ -90,6 +90,7 @@ export function customerToLead(customer) {
     lead_stage: STAGE_FROM_API[customer.stage] || customer.stage || "New Lead",
     lead_status: customer.status,
     lead_source: source,
+    source_detail: customer.sourceDetail || "",
     source_platform: customer.sourcePlatform || "",
     source_level_2: customer.campaignName || customer.utmCampaign || customer.sourceDetail || "",
     source_level_3: customer.formName || customer.pageName || (customer.utmSource && customer.utmMedium ? `${customer.utmSource} / ${customer.utmMedium}` : customer.utmSource || ""),

@@ -106,6 +106,7 @@ import { DISPOSITION_TO_API } from "@/lib/api/mappers";
 import { decodeLeadId, encodeLeadId } from "@/lib/lead-id-codec";
 import { LeadAttributionsModal, OccurrenceCountBadge } from "@/components/leads/LeadAttributionsModal";
 import { useCallOutcome } from "@/lib/call-outcome-context";
+import { WebsiteChatPanel } from "@/components/leads/website-chat-panel";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -1086,6 +1087,9 @@ export default function LeadDetailPage() {
 
         {/* ── CENTER: Composer + Timeline ── */}
         <div className="space-y-3">
+
+          {/* Website live chat (only for leads that chatted from the website widget) */}
+          <WebsiteChatPanel leadId={lead.id} />
 
           {/* Composer */}
           <Card id="lead-composer" className="border-border shadow-sm scroll-mt-3">

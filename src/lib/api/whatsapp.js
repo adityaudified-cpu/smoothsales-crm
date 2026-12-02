@@ -231,6 +231,11 @@ export function subscribeAccountChanges(onChange) {
   return onTenantTopic("whatsapp.accounts", onChange);
 }
 
+/** Website live chat: { type: "chat.started" | "chat.message" | "chat.status", conversationId, customerId, message?, ... }. */
+export function subscribeWebsiteChat(onEvent) {
+  return onTenantTopic("website.chat", onEvent);
+}
+
 /** Live campaign counters. onProgress receives { campaignId, status, sentCount, ... }. */
 export function subscribeCampaignProgress(onProgress) {
   return onTenantTopic("campaign.progress", onProgress);

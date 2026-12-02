@@ -14,11 +14,12 @@ import { DETAIL_KEYS, IntegrationCard } from "@/components/integrations/integrat
 import { Empty, LoadError, ago } from "@/components/integrations/shared";
 import { UniversalConfigModal } from "@/components/integrations/universal-config-modal";
 import { deleteIntegration, listIntegrations, saveIntegration, testIntegration } from "@/lib/api/integrations";
+import { websiteChatApi } from "@/lib/api/website-chat";
 import { INTEGRATION_CATALOG } from "@/lib/integrations-catalog";
 import { cn } from "@/lib/utils";
 
 // Website chat keeps its settings in its own table; its status comes from the widget.
-const loadChat = async () => null;
+const loadChat = () => websiteChatApi.widget().catch(() => null);
 
 // Lead sources and ad feedback first, in this order; everything else keeps catalog order.
 const PRIORITY = ["meta_ads", "meta_capi", "website", "google_ads", "google_oci", "wordpress", "wix", "shopify", "website_chat"];

@@ -66,6 +66,7 @@ import {
   AlertTriangle,
   Trash2,
   MoreHorizontal,
+  MessageSquareText,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -743,6 +744,14 @@ export function LeadTable({
                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/25">
                     <FileSpreadsheet className="h-3 w-3 text-slate-500 shrink-0" />
                     <span>CSV Import</span>
+                  </span>
+                );
+              }
+              if (lead?.source_detail === "Website Chat") {
+                return (
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary border border-primary/25 w-fit">
+                    <MessageSquareText className="h-3 w-3 shrink-0" aria-hidden />
+                    <span>Website Chat</span>
                   </span>
                 );
               }

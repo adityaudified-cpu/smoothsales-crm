@@ -7,8 +7,10 @@ import { GoogleFormsDetail } from "@/components/integrations/google-forms-detail
 import { MetaAdsDetail } from "@/components/integrations/meta-ads-detail";
 import { MetaCapiDetail } from "@/components/integrations/meta-capi-detail";
 import { WebsiteDetail } from "@/components/integrations/website-detail";
+import { WebsiteChatDetail } from "@/components/integrations/website-chat-detail";
 
 const DETAILS = {
+  website_chat: WebsiteChatDetail,
   meta_ads: MetaAdsDetail,
   meta_capi: MetaCapiDetail,
   website: WebsiteDetail,
