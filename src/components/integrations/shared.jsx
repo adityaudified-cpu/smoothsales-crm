@@ -54,6 +54,7 @@ export function Status({ tone = "muted", children, className }) {
 
 export const INTEGRATION_STATUS = {
   connected: ["success", "Connected"],
+  pending: ["warning", "Waiting for script"],
   disabled: ["muted", "Paused"],
   error: ["destructive", "Needs attention"],
   not_configured: ["muted", "Not set up"],

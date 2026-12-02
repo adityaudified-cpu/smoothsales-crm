@@ -12,12 +12,16 @@ const DETAILS = {
   meta_ads: MetaAdsDetail,
   meta_capi: MetaCapiDetail,
   website: WebsiteDetail,
+  wordpress: WebsiteDetail,
+  wix: WebsiteDetail,
+  shopify: WebsiteDetail,
   google_ads: GoogleFormsDetail,
   google_oci: GoogleConversionsDetail,
 };
 
 export default function IntegrationDetailPage() {
   const { key } = useParams();
-  const Detail = DETAILS[String(key).toLowerCase()] || GenericIntegrationDetail;
-  return <Detail />;
+  const k = String(key).toLowerCase();
+  const Detail = DETAILS[k] || GenericIntegrationDetail;
+  return <Detail integrationKey={k} />;
 }

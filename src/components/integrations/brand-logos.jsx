@@ -234,6 +234,17 @@ export function MakeLogo({ className = "h-6 w-6" }) {
   );
 }
 
+/** Website live chat: product mark, drawn in the theme's primary ink. */
+export function WebsiteChatLogo({ className = "h-6 w-6" }) {
+  return (
+    <svg className={className} viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <rect width="32" height="32" rx="8" className="fill-primary" />
+      <path d="M8 11a3 3 0 013-3h10a3 3 0 013 3v6a3 3 0 01-3 3h-5l-4.5 3.5V20H11a3 3 0 01-3-3v-6z" className="fill-primary-foreground" />
+      <path d="M12 13.5h8M12 16.5h5" strokeWidth="1.6" strokeLinecap="round" className="stroke-primary" />
+    </svg>
+  );
+}
+
 export function WhatsAppWidgetLogo({ className = "h-6 w-6" }) {
   return (
     <svg className={className} viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -403,6 +414,26 @@ export function WebsiteLogo({ className = "h-6 w-6" }) {
 /**
  * Universal logo resolver based on integration key.
  */
+export function WixLogo({ className = "h-6 w-6" }) {
+  return (
+    <svg className={className} viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Wix">
+      <rect width="32" height="32" rx="8" fill="#0C6EFC" />
+      <path d="M6 11.5l2.6 9h.1l2.2-7.4 2.2 7.4h.1l2.6-9h-1.6l-1.2 5.3-1.6-5.3h-1.2l-1.6 5.3-1.2-5.3H6zm11.3 0v9h1.5v-9h-1.5zm3.1 0l2.8 4.5-2.9 4.5h1.8l1.9-3.1 1.9 3.1h1.8l-2.9-4.5 2.8-4.5h-1.8l-1.8 3-1.8-3h-1.8z" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
+export function ShopifyLogo({ className = "h-6 w-6" }) {
+  return (
+    <svg className={className} viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Shopify">
+      <rect width="32" height="32" rx="8" fill="#5E8E3E" />
+      <path d="M10 11.5h12l-1.1 12.5H11.1L10 11.5z" fill="#FFFFFF" />
+      <path d="M13 12.5V11a3 3 0 016 0v1.5" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+      <path d="M17.6 15.3c-.4-.3-1-.5-1.6-.5-1.1 0-1.9.6-1.9 1.5 0 1.7 2.9 1.5 2.9 2.7 0 .5-.5.9-1.2.9-.6 0-1.2-.3-1.6-.6l-.3.9c.4.3 1.1.6 1.9.6 1.3 0 2.2-.7 2.2-1.8 0-1.8-2.9-1.6-2.9-2.7 0-.4.4-.7 1-.7.5 0 1 .2 1.3.4l.2-.7z" fill="#5E8E3E" />
+    </svg>
+  );
+}
+
 export function getIntegrationLogo(key, className = "h-6 w-6") {
   const k = (key || "").toLowerCase();
   switch (k) {
@@ -423,6 +454,8 @@ export function getIntegrationLogo(key, className = "h-6 w-6") {
       return <WhatsAppLogo className={className} />;
     case "whatsapp_widget":
       return <WhatsAppWidgetLogo className={className} />;
+    case "website_chat":
+      return <WebsiteChatLogo className={className} />;
     case "indiamart":
       return <IndiaMartLogo className={className} />;
     case "trade_india":
@@ -443,6 +476,10 @@ export function getIntegrationLogo(key, className = "h-6 w-6") {
     case "android_companion":
     case "android":
       return <AndroidLogo className={className} />;
+    case "wix":
+      return <WixLogo className={className} />;
+    case "shopify":
+      return <ShopifyLogo className={className} />;
     case "wordpress":
     case "wpforms":
       return <WordPressLogo className={className} />;

@@ -72,6 +72,27 @@ export const conversionsApi = {
   retry: (id) => apiRequest(`/integrations/conversions/events/${id}/retry`, { method: "POST" }),
 };
 
+/**
+ * Website form capture: one script per website detects every form; each form is mapped to
+ * lead fields and switched on separately.
+ */
+const WC = "/integrations/website-capture";
+export const websiteCaptureApi = {
+  listSites: (platform) => apiRequest(`${WC}/sites`, { query: platform ? { platform } : undefined }),
+  getSite: (id) => apiRequest(`${WC}/sites/${id}`),
+  createSite: (body) => apiRequest(`${WC}/sites`, { method: "POST", body }),
+  updateSite: (id, body) => apiRequest(`${WC}/sites/${id}`, { method: "PUT", body }),
+  deleteSite: (id) => apiRequest(`${WC}/sites/${id}`, { method: "DELETE" }),
+  checkSite: (id) => apiRequest(`${WC}/sites/${id}/check`, { method: "POST" }),
+  listForms: (siteId) => apiRequest(`${WC}/sites/${siteId}/forms`),
+  getForm: (id) => apiRequest(`${WC}/forms/${id}`),
+  updateForm: (id, body) => apiRequest(`${WC}/forms/${id}`, { method: "PUT", body }),
+  deleteForm: (id) => apiRequest(`${WC}/forms/${id}`, { method: "DELETE" }),
+  importWaiting: (id) => apiRequest(`${WC}/forms/${id}/import`, { method: "POST" }),
+  listSubmissions: (formId, { page = 0, size = 25 } = {}) => apiRequest(`${WC}/forms/${formId}/submissions`, { query: { page, size } }),
+  retrySubmission: (id) => apiRequest(`${WC}/submissions/${id}/retry`, { method: "POST" }),
+};
+
 /** Google sign-in for the Data Manager API. */
 export const googleOAuthApi = {
   start: (redirectUri) => apiRequest("/integrations/google_oci/oauth/start", { method: "POST", body: { redirectUri } }),
