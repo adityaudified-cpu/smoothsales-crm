@@ -33,19 +33,26 @@ function loadFacebookSdk(appId, version) {
   });
 }
 
+/*
+ * DISABLED (2026-11-30): Meta Embedded Signup ("Continue with Facebook") is commented out, not
+ * removed — it was failing in production. Personal / WhatsApp Business app numbers now link by
+ * QR code (QrLinkDialog); Cloud API numbers connect with IDs + token below. To bring the OAuth
+ * flow back, uncomment these two methods, launchSignup and the postMessage listener.
+ *
+ * {
+ *   id: "coexistence",
+ *   icon: Smartphone,
+ *   title: "WhatsApp Business app number",
+ *   text: "Keep using the WhatsApp Business app on the phone. Chats sync to the CRM and you can reply from both.",
+ * },
+ * {
+ *   id: "cloud",
+ *   icon: Cloud,
+ *   title: "New number on the Cloud API",
+ *   text: "A number not used in any WhatsApp app. Best for high-volume campaigns.",
+ * },
+ */
 const METHODS = [
-  {
-    id: "coexistence",
-    icon: Smartphone,
-    title: "WhatsApp Business app number",
-    text: "Keep using the WhatsApp Business app on the phone. Chats sync to the CRM and you can reply from both.",
-  },
-  {
-    id: "cloud",
-    icon: Cloud,
-    title: "New number on the Cloud API",
-    text: "A number not used in any WhatsApp app. Best for high-volume campaigns.",
-  },
   {
     id: "manual",
     icon: KeyRound,
@@ -59,7 +66,8 @@ const METHODS = [
  * workspace can connect as many as it needs.
  */
 export function ConnectNumberDialog({ open, onOpenChange, onConnected }) {
-  const [method, setMethod] = useState("cloud");
+  // Was "cloud" (Embedded Signup); OAuth is disabled — see the note above METHODS.
+  const [method, setMethod] = useState("manual");
   const [config, setConfig] = useState(null);
   const [label, setLabel] = useState("");
   const [manual, setManual] = useState({ phoneNumberId: "", wabaId: "", accessToken: "" });
@@ -73,7 +81,9 @@ export function ConnectNumberDialog({ open, onOpenChange, onConnected }) {
     setPin(null);
     inFlight.current = false;
     session.current = { code: null, info: null };
-    whatsappAccountsApi.signupConfig().then(setConfig).catch(() => setConfig({ enabled: false, missing: [] }));
+    setMethod("manual");
+    // OAuth disabled: the Embedded Signup config is not needed.
+    // whatsappAccountsApi.signupConfig().then(setConfig).catch(() => setConfig({ enabled: false, missing: [] }));
   }, [open]);
 
   const finish = useCallback(async () => {
@@ -109,8 +119,9 @@ export function ConnectNumberDialog({ open, onOpenChange, onConnected }) {
   }, [label, method, onConnected, onOpenChange]);
 
   // Embedded Signup reports the chosen WABA / number through postMessage.
+  // OAuth disabled: the listener only attaches when an Embedded Signup method is selected.
   useEffect(() => {
-    if (!open) return;
+    if (!open || method === "manual") return;
     const handler = (event) => {
       let host;
       try { host = new URL(event.origin).hostname; } catch { return; }
@@ -133,8 +144,9 @@ export function ConnectNumberDialog({ open, onOpenChange, onConnected }) {
     };
     window.addEventListener("message", handler);
     return () => window.removeEventListener("message", handler);
-  }, [open, finish]);
+  }, [open, finish, method]);
 
+  // OAuth disabled — kept for when Embedded Signup is turned back on (no UI calls it now).
   const launchSignup = async () => {
     if (!config?.enabled) return;
     setBusy(true);
@@ -187,8 +199,10 @@ export function ConnectNumberDialog({ open, onOpenChange, onConnected }) {
     <Dialog open={open} onOpenChange={(v) => { if (!busy) onOpenChange(v); }}>
       <DialogContent className="max-w-2xl">
         <DialogHeader className="text-left">
-          <DialogTitle className="text-base font-semibold">Connect a WhatsApp number</DialogTitle>
-          <DialogDescription>Each number becomes its own inbox channel and can send campaigns with its own templates.</DialogDescription>
+          <DialogTitle className="text-base font-semibold">Connect a WhatsApp Business API number</DialogTitle>
+          <DialogDescription>
+            A number on Meta&apos;s Cloud API: templates, large campaigns and a green-tick path. Paste the IDs from Meta Business Manager → WhatsApp Manager.
+          </DialogDescription>
         </DialogHeader>
 
         {pin ? (
@@ -205,7 +219,7 @@ export function ConnectNumberDialog({ open, onOpenChange, onConnected }) {
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="grid sm:grid-cols-3 gap-2" role="radiogroup" aria-label="How to connect">
+            <div className={cn("grid sm:grid-cols-3 gap-2", METHODS.length < 2 && "hidden")} role="radiogroup" aria-label="How to connect">
               {METHODS.map((m) => {
                 const Icon = m.icon;
                 return (

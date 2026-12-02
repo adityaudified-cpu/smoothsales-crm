@@ -23,7 +23,9 @@ function mapCampaign(c) {
   return {
     id: String(c.id),
     name: c.name,
-    template: c.templateName || "—",
+    // QR-number campaigns have no template: show the start of the message instead.
+    template: c.templateName || (c.messageBody ? `Message: ${c.messageBody.split("\n")[0].slice(0, 60)}` : "—"),
+    isQr: c.type === "PERSONAL_HYBRID",
     status: String(c.status || "DRAFT").toLowerCase(),
     total: c.totalRecipients || 0,
     sent: c.sentCount || 0,
@@ -145,7 +147,7 @@ export default function WhatsAppCampaignsPage() {
       <header className="px-4 sm:px-6 pt-5 pb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Campaigns</h1>
-          <p className="text-sm text-muted-foreground">Broadcast an approved template to leads, segments or imported numbers.</p>
+          <p className="text-sm text-muted-foreground">Broadcast to leads, segments or imported numbers — approved templates from Business API numbers, normal messages from QR numbers.</p>
         </div>
         <Button size="sm" onClick={() => setBuilderOpen(true)} disabled={noNumber}><Plus /> New campaign</Button>
       </header>
@@ -207,7 +209,7 @@ export default function WhatsAppCampaignsPage() {
               {state === "ready" && filtered.length === 0 && (
                 <tr><td colSpan={5} className="px-4 py-12 text-center">
                   <p className="text-sm font-medium">{campaigns.length === 0 ? "No campaigns yet" : "No campaign matches"}</p>
-                  <p className="text-xs text-muted-foreground mt-1">{campaigns.length === 0 ? "Pick an approved template and an audience to send your first broadcast." : "Try another filter."}</p>
+                  <p className="text-xs text-muted-foreground mt-1">{campaigns.length === 0 ? "Pick a number, the message and an audience to send your first broadcast." : "Try another filter."}</p>
                 </td></tr>
               )}
               {state === "ready" && filtered.map((c) => {

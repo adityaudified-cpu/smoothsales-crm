@@ -1,6 +1,6 @@
 "use client";
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
-import { whatsappAccountsApi } from "@/lib/api/whatsapp";
+import { whatsappAccountsApi, subscribeAccountChanges } from "@/lib/api/whatsapp";
 
 /**
  * The workspace's WhatsApp numbers (Cloud API and WhatsApp Business app coexistence), loaded
@@ -11,9 +11,12 @@ const WaAccountsContext = createContext(null);
 export function mapAccount(acc) {
   return {
     id: String(acc.id),
-    type: "meta",
+    type: acc.connectionType === "WEB_QR" ? "qr" : "meta",
     connectionType: acc.connectionType || "CLOUD_API",
-    label: acc.label || acc.verifiedName || "WhatsApp number",
+    /** Linked by QR code: no templates, no 24-hour window. */
+    isQr: acc.connectionType === "WEB_QR",
+    autoLead: acc.autoLead ?? null,
+    label: acc.label || acc.verifiedName || acc.displayPhoneNumber || "WhatsApp number",
     phoneNumberId: acc.phoneNumberId,
     phoneId: acc.phoneNumberId,
     wabaId: acc.wabaId,
@@ -60,10 +63,21 @@ export function WaAccountsProvider({ children }) {
 
   useEffect(() => { refreshAccounts(); }, [refreshAccounts]);
 
+  // A QR number linked, logged out or reconnected somewhere: update in place.
+  useEffect(() => subscribeAccountChanges((acc) => {
+    if (!acc?.id) return;
+    const next = mapAccount(acc);
+    setAccounts((list) => (list.some((a) => a.id === next.id) ? list.map((a) => (a.id === next.id ? next : a)) : list));
+  }), []);
+
   const value = useMemo(() => {
     const defaultAccount = accounts.find((a) => a.isDefault) || accounts[0] || null;
+    const cloudAccounts = accounts.filter((a) => !a.isQr);
     return {
       accounts,
+      /** Numbers that can use templates (WhatsApp Business API). */
+      cloudAccounts,
+      defaultCloudAccount: cloudAccounts.find((a) => a.isDefault) || cloudAccounts[0] || null,
       defaultAccount,
       /** Kept for older pages: the default number. */
       metaAccount: defaultAccount,
@@ -88,4 +102,5 @@ export const CHANNEL_BADGE = {
   meta: { label: "Cloud API", cls: "bg-info/10 text-info border-info/20" },
   CLOUD_API: { label: "Cloud API", cls: "bg-info/10 text-info border-info/20" },
   BUSINESS_APP: { label: "Business app", cls: "bg-success/10 text-success border-success/20" },
+  WEB_QR: { label: "QR linked", cls: "bg-accent text-accent-foreground border-primary/20" },
 };

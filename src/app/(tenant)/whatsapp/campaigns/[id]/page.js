@@ -52,7 +52,7 @@ export default function CampaignDetailPage() {
           setCampaign({
             id: c.id,
             name: c.name || "",
-            template: c.templateName || c.template || "",
+            template: c.templateName || c.template || (c.messageBody ? "Message (QR number)" : ""),
             templateId: c.templateId || "",
             segment: c.segmentName || c.segment || "All Leads",
             status: (c.status || "draft").toLowerCase(),

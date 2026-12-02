@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import {
   Search, Send, Paperclip, X, Plus, Loader2, ArrowLeft, FileText, Zap, UserPlus, UserMinus,
-  ExternalLink, Clock, Info, MessageCircle, Phone, Wifi, WifiOff, ChevronUp, Image as ImageIcon,
+  ExternalLink, Clock, Info, MessageCircle, Phone, Wifi, WifiOff, ChevronUp, Image as ImageIcon, QrCode,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -29,11 +29,15 @@ import { WaText } from "@/components/whatsapp/template-preview";
 
 const FILTERS = [
   { key: "all", label: "All" },
+  { key: "review", label: "To review" },
   { key: "unread", label: "Unread" },
   { key: "mine", label: "Mine" },
   { key: "unassigned", label: "Unassigned" },
   { key: "contacts", label: "Not leads" },
 ];
+
+/** Messaged in, not a lead, and nobody decided yet. */
+const needsReview = (c) => !c.isLead && c.leadReview !== "REJECTED" && c.hasInbound;
 
 const STAGES = ["NEW", "CONTACTED", "QUALIFIED", "SITE_VISIT_SCHEDULED", "SITE_VISIT_DONE", "NEGOTIATION", "BOOKED", "LOST", "JUNK"];
 
@@ -85,6 +89,8 @@ function mapConversation(c) {
     name: c.customerName || c.profileName || c.customerPhone || "WhatsApp contact",
     phone: c.customerPhone || "",
     isLead: c.isLead !== false,
+    leadReview: c.leadReview || null,
+    hasInbound: Boolean(c.lastInboundAt),
     stage: c.stage,
     assignedStaffId: c.assignedStaffId || null,
     assignedStaffName: c.assignedStaffName || null,
@@ -119,7 +125,8 @@ function mapMessage(m) {
 
 // ── conversation list ────────────────────────────────────────────────────────
 
-function ConversationRow({ conv, active, onSelect, accountLabel }) {
+function ConversationRow({ conv, active, onSelect, account }) {
+  const accountLabel = account?.label || null;
   return (
     <li>
       <button type="button" onClick={() => onSelect(conv.id)} aria-current={active ? "true" : undefined}
@@ -143,9 +150,14 @@ function ConversationRow({ conv, active, onSelect, accountLabel }) {
             )}
           </span>
           <span className="flex items-center gap-1.5 mt-1 text-2xs text-muted-foreground">
-            {!conv.isLead && <span className="rounded-sm border border-warning/40 bg-warning/10 text-foreground px-1">Not a lead yet</span>}
+            {needsReview(conv) && <span className="rounded-sm border border-warning/40 bg-warning/10 text-foreground px-1 font-medium">To review</span>}
+            {!conv.isLead && conv.leadReview === "REJECTED" && <span className="rounded-sm border border-border px-1">Not a lead</span>}
             {conv.assignedStaffName ? <span className="truncate">{conv.assignedStaffName}</span> : <span>Unassigned</span>}
-            {accountLabel && <span className="truncate">· {accountLabel}</span>}
+            {accountLabel && (
+              <span className="truncate inline-flex items-center gap-0.5">
+                · {account?.isQr && <QrCode className="h-3 w-3" aria-label="QR linked number" />}{accountLabel}
+              </span>
+            )}
           </span>
         </span>
       </button>
@@ -155,16 +167,47 @@ function ConversationRow({ conv, active, onSelect, accountLabel }) {
 
 // ── new chat ─────────────────────────────────────────────────────────────────
 
-function NewChatDialog({ open, onOpenChange, onPick }) {
+function NewChatDialog({ open, onOpenChange, onPick, onSent, accounts = [], defaultAccountId }) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
+  const [fromId, setFromId] = useState("");
+  const [picked, setPicked] = useState(null); // chosen contact when sending from a QR number
+  const [body, setBody] = useState("");
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
-    if (!open) { setQ(""); setResults([]); setPhone(""); setName(""); return; }
-  }, [open]);
+    if (!open) { setQ(""); setResults([]); setPhone(""); setName(""); setPicked(null); setBody(""); return; }
+    setFromId(defaultAccountId || accounts[0]?.id || "");
+  }, [open, defaultAccountId, accounts]);
+
+  const from = accounts.find((a) => a.id === fromId) || null;
+  const qr = Boolean(from?.isQr);
+
+  // Cloud API: first message must be a template. QR number: any text.
+  const choose = (c) => {
+    if (!qr) return onPick({ ...c, accountId: fromId || undefined });
+    setPicked(c);
+  };
+
+  const sendFirst = async () => {
+    if (!picked || !body.trim()) return;
+    setSending(true);
+    try {
+      const msg = await whatsappSendApi.sendText({ customerId: picked.customerId || undefined, phone: picked.customerId ? undefined : picked.phone,
+        name: picked.name, body: body.trim(), accountId: fromId });
+      if (String(msg?.status).toUpperCase() === "FAILED") toast.error(msg.failureReason || "WhatsApp did not accept the message");
+      else toast.success("Message sent");
+      onSent?.(msg);
+      onOpenChange(false);
+    } catch (e) {
+      toast.error(e?.message || "Message not sent");
+    } finally {
+      setSending(false);
+    }
+  };
 
   useEffect(() => {
     if (!open || q.trim().length < 2) { setResults([]); return; }
@@ -184,9 +227,42 @@ function NewChatDialog({ open, onOpenChange, onPick }) {
       <DialogContent className="max-w-md">
         <DialogHeader className="text-left">
           <DialogTitle className="text-base font-semibold">New conversation</DialogTitle>
-          <DialogDescription>WhatsApp only allows an approved template as the first message. Pick who to message, then choose the template.</DialogDescription>
+          <DialogDescription>
+            {qr ? "From a QR-linked number you can write any message." : "Business API numbers must start with an approved template. Pick who to message, then the template."}
+          </DialogDescription>
         </DialogHeader>
+        {picked ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+              <span className="min-w-0">
+                <span className="block text-sm font-medium truncate">{picked.name || "New contact"}</span>
+                <span className="block text-xs font-mono text-muted-foreground tabular">{picked.phone}</span>
+              </span>
+              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setPicked(null)}>Change</Button>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="nc-body" className="text-xs">Message</Label>
+              <Textarea id="nc-body" value={body} onChange={(e) => setBody(e.target.value)} rows={4} className="text-sm" autoFocus placeholder="Hi! This is…" />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" size="sm" onClick={() => setPicked(null)}>Back</Button>
+              <Button size="sm" onClick={sendFirst} disabled={sending || !body.trim()}>{sending ? <Loader2 className="animate-spin" /> : <Send />} Send</Button>
+            </DialogFooter>
+          </div>
+        ) : (
+        <>
         <div className="space-y-4">
+          {accounts.length > 1 && (
+            <div className="space-y-1.5">
+              <Label className="text-xs">Send from</Label>
+              <Select value={fromId} onValueChange={setFromId}>
+                <SelectTrigger className="h-9 text-xs" aria-label="Send from number"><SelectValue placeholder="Choose a number" /></SelectTrigger>
+                <SelectContent>
+                  {accounts.map((a) => <SelectItem key={a.id} value={a.id} className="text-xs">{accountName(a)}{a.isQr ? " · QR" : " · API"}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="nc-search" className="text-xs">Find a lead or customer</Label>
             <div className="relative">
@@ -199,7 +275,7 @@ function NewChatDialog({ open, onOpenChange, onPick }) {
                 {results.map((c) => (
                   <li key={c.id}>
                     <button type="button" className="w-full text-left px-3 py-2 hover:bg-muted/60 focus-visible:outline-none focus-visible:bg-accent"
-                      onClick={() => onPick({ customerId: String(c.id), name: c.fullName || `${c.firstName || ""} ${c.lastName || ""}`.trim(), firstName: c.firstName, phone: c.phone })}>
+                      onClick={() => choose({ customerId: String(c.id), name: c.fullName || `${c.firstName || ""} ${c.lastName || ""}`.trim(), firstName: c.firstName, phone: c.phone })}>
                       <span className="block text-sm font-medium">{c.fullName || `${c.firstName || ""} ${c.lastName || ""}`.trim()}</span>
                       <span className="block text-xs text-muted-foreground font-mono">{c.phone || "No phone"}</span>
                     </button>
@@ -223,10 +299,12 @@ function NewChatDialog({ open, onOpenChange, onPick }) {
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button size="sm" disabled={digits.length < 10}
-            onClick={() => onPick({ customerId: null, phone: digits.length === 10 ? `+91${digits}` : `+${digits}`, name: name.trim() || undefined, firstName: name.trim().split(" ")[0] })}>
-            Choose template
+            onClick={() => choose({ customerId: null, phone: digits.length === 10 ? `+91${digits}` : `+${digits}`, name: name.trim() || undefined, firstName: name.trim().split(" ")[0] })}>
+            {qr ? "Write message" : "Choose template"}
           </Button>
         </DialogFooter>
+        </>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -272,11 +350,20 @@ function ContactPanel({ contact, users, accountLabel, onUpdate, canManage, meId 
           </>
         ) : (
           <>
-            <p className="text-xs text-muted-foreground">This person messaged you but is not counted in Leads yet.</p>
+            <p className="text-xs text-muted-foreground">
+              {contact.leadReview === "REJECTED" ? "Marked “Not a lead”. Their chats stay here; they are not counted in Leads."
+                : "This person messaged you but is not counted in Leads yet. Decide below."}
+            </p>
             <Button size="sm" className="w-full h-8 text-xs" disabled={Boolean(busy)}
               onClick={() => act("lead", () => whatsappInboxApi.setLead(id, true), "Added to leads")}>
               {busy === "lead" ? <Loader2 className="animate-spin" /> : <UserPlus />} Add to leads
             </Button>
+            {contact.leadReview !== "REJECTED" && (
+              <Button variant="outline" size="sm" className="w-full h-8 text-xs" disabled={Boolean(busy)}
+                onClick={() => act("notlead", () => whatsappInboxApi.setLead(id, false), "Marked as not a lead")}>
+                {busy === "notlead" ? <Loader2 className="animate-spin" /> : <UserMinus />} Not a lead
+              </Button>
+            )}
           </>
         )}
       </section>
@@ -335,7 +422,7 @@ function ContactPanel({ contact, users, accountLabel, onUpdate, canManage, meId 
 // ── page ─────────────────────────────────────────────────────────────────────
 
 export default function WhatsAppChatPage() {
-  const { accounts, defaultAccount, accountById } = useWaAccounts();
+  const { accounts, defaultAccount, defaultCloudAccount, accountById } = useWaAccounts();
   const [conversations, setConversations] = useState([]);
   const [listState, setListState] = useState("loading"); // loading | ready | error
   const [filter, setFilter] = useState("all");
@@ -429,7 +516,7 @@ export default function WhatsAppChatPage() {
     const id = String(evt.customerId || "");
     if (!id) return;
     if (evt.type === "conversation") {
-      setConversations((cs) => cs.map((c) => (c.id === id ? { ...c, isLead: evt.isLead, assignedStaffId: evt.assignedStaffId || null, assignedStaffName: evt.assignedStaffName || null } : c)));
+      setConversations((cs) => cs.map((c) => (c.id === id ? { ...c, isLead: evt.isLead, leadReview: evt.leadReview || null, assignedStaffId: evt.assignedStaffId || null, assignedStaffName: evt.assignedStaffName || null } : c)));
       if (activeRef.current === id) whatsappInboxApi.getContact(id).then(setContact).catch(() => {});
       return;
     }
@@ -449,6 +536,8 @@ export default function WhatsAppChatPage() {
         ...exists,
         name: evt.customerName || exists.name,
         isLead: evt.isLead ?? exists.isLead,
+        leadReview: evt.leadReview === undefined ? exists.leadReview : evt.leadReview || null,
+        hasInbound: exists.hasInbound || msg.direction === "in",
         lastMessage: msg.text || (msg.mediaType ? `[${msg.mediaType.toLowerCase()}]` : exists.lastMessage),
         lastDirection: msg.direction === "in" ? "INBOUND" : "OUTBOUND",
         lastStatus: msg.status.toUpperCase(),
@@ -502,14 +591,36 @@ export default function WhatsAppChatPage() {
       if (filter === "unread") return c.unread > 0;
       if (filter === "mine") return me?.id && c.assignedStaffId === me.id;
       if (filter === "unassigned") return !c.assignedStaffId;
-      if (filter === "contacts") return !c.isLead;
+      if (filter === "review") return needsReview(c);
+      if (filter === "contacts") return !c.isLead && c.leadReview === "REJECTED";
       return true;
     });
   }, [conversations, search, filter, numberFilter, me]);
 
   const totalUnread = conversations.reduce((s, c) => s + (c.unread || 0), 0);
-  const windowOpen = contact ? contact.windowOpen && hoursLeft(contact.windowClosesAt) > 0 : active?.windowOpen;
+  const reviewCount = conversations.filter(needsReview).length;
+  const sendAccount = accountById(sendAccountId);
+  // QR-linked numbers are normal WhatsApp: no 24-hour window and no templates.
+  const qrSend = Boolean(sendAccount?.isQr);
+  const metaWindowOpen = contact ? contact.windowOpen && hoursLeft(contact.windowClosesAt) > 0 : active?.windowOpen;
+  const windowOpen = qrSend || metaWindowOpen;
   const blocked = contact && (contact.dnd || !contact.whatsappConsent);
+  const pendingReview = contact && !contact.isLead && contact.leadReview !== "REJECTED" && Boolean(contact.lastInboundAt);
+  const [reviewBusy, setReviewBusy] = useState(null);
+  const decideLead = async (lead) => {
+    if (!contact) return;
+    setReviewBusy(lead ? "yes" : "no");
+    try {
+      const c = await whatsappInboxApi.setLead(contact.customerId, lead);
+      setContact(c);
+      setConversations((cs) => cs.map((x) => (x.id === c.customerId ? { ...x, isLead: c.isLead, leadReview: c.leadReview || null } : x)));
+      toast.success(lead ? "Added to leads" : "Marked as not a lead");
+    } catch (e) {
+      toast.error(e?.message || "Could not save the decision");
+    } finally {
+      setReviewBusy(null);
+    }
+  };
 
   function clearFile() {
     setFile(null);
@@ -602,6 +713,9 @@ export default function WhatsAppChatPage() {
                 className={cn("h-7 px-2.5 rounded-md text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   filter === f.key ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground hover:bg-muted/60")}>
                 {f.label}
+                {f.key === "review" && reviewCount > 0 && (
+                  <span className="ml-1 rounded-full bg-warning/20 text-foreground px-1.5 text-2xs tabular" aria-label={`${reviewCount} to review`}>{reviewCount}</span>
+                )}
               </button>
             ))}
           </div>
@@ -632,7 +746,7 @@ export default function WhatsAppChatPage() {
             </div>
           ) : (
             <ul className="divide-y divide-border/60">
-              {filtered.map((c) => <ConversationRow key={c.id} conv={c} active={c.id === activeId} onSelect={select} accountLabel={accountLabelOf(c.accountId)} />)}
+              {filtered.map((c) => <ConversationRow key={c.id} conv={c} active={c.id === activeId} onSelect={select} account={accounts.length > 1 ? accountById(c.accountId) : null} />)}
             </ul>
           )}
         </div>
@@ -657,7 +771,11 @@ export default function WhatsAppChatPage() {
                 <p className="text-sm font-semibold truncate">{active.name}</p>
                 <p className="text-2xs text-muted-foreground font-mono truncate tabular">{active.phone}</p>
               </div>
-              {windowOpen ? (
+              {qrSend ? (
+                <span className="hidden sm:inline-flex items-center gap-1 text-2xs text-muted-foreground" title="Sent from a QR-linked number — no 24-hour limit">
+                  <QrCode className="h-3 w-3" aria-hidden /> {sendAccount.label}
+                </span>
+              ) : windowOpen ? (
                 <span className="hidden sm:inline-flex items-center gap-1 text-2xs text-success" title="Free-form replies allowed until the window closes">
                   <Clock className="h-3 w-3" aria-hidden /> {Math.ceil(hoursLeft(contact?.windowClosesAt) || 24)}h to reply
                 </span>
@@ -666,6 +784,20 @@ export default function WhatsAppChatPage() {
               )}
               <Button variant="ghost" size="icon" className="h-8 w-8 xl:hidden" onClick={() => setInfoOpen(true)} aria-label="Contact details"><Info /></Button>
             </header>
+
+            {pendingReview && (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 px-3 py-2 border-b border-border bg-warning/10" role="region" aria-label="Lead decision">
+                <p className="text-xs flex-1"><span className="font-semibold">New chat — is this a lead?</span> <span className="text-muted-foreground">Leads go to the Leads list and get assigned; others stay as plain chats.</span></p>
+                <div className="flex gap-1.5">
+                  <Button size="sm" className="h-8 text-xs" disabled={Boolean(reviewBusy)} onClick={() => decideLead(true)}>
+                    {reviewBusy === "yes" ? <Loader2 className="animate-spin" /> : <UserPlus />} Add to leads
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-8 text-xs" disabled={Boolean(reviewBusy)} onClick={() => decideLead(false)}>
+                    {reviewBusy === "no" ? <Loader2 className="animate-spin" /> : <UserMinus />} Not a lead
+                  </Button>
+                </div>
+              </div>
+            )}
 
             <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 sm:px-6 py-4" aria-live="polite">
               {thread.hasMore && (
@@ -731,8 +863,10 @@ export default function WhatsAppChatPage() {
                   <div className="flex items-end gap-1.5">
                     <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => fileRef.current?.click()} aria-label="Attach image or document"><Paperclip /></Button>
                     <Button variant="ghost" size="icon" className={cn("h-9 w-9 shrink-0", quickOpen && "bg-accent")} onClick={() => setQuickOpen((v) => !v)} aria-label="Quick replies" aria-pressed={quickOpen}><Zap /></Button>
-                    <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label="Send a template"
-                      onClick={() => openTemplateFor({ customerId: active.id, name: contact?.name || active.name, firstName: contact?.firstName, phone: active.phone })}><FileText /></Button>
+                    {!qrSend && (
+                      <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label="Send a template"
+                        onClick={() => openTemplateFor({ customerId: active.id, name: contact?.name || active.name, firstName: contact?.firstName, phone: active.phone })}><FileText /></Button>
+                    )}
                     <input ref={fileRef} type="file" accept={ACCEPT} className="hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
                     <Textarea ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} rows={1}
                       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
@@ -750,7 +884,7 @@ export default function WhatsAppChatPage() {
                   <span className="text-2xs text-muted-foreground">Reply from</span>
                   <Select value={sendAccountId || ""} onValueChange={setSendAccountId}>
                     <SelectTrigger className="h-7 w-auto min-w-[180px] text-2xs" aria-label="Reply from number"><SelectValue placeholder="Default number" /></SelectTrigger>
-                    <SelectContent>{accounts.map((a) => <SelectItem key={a.id} value={a.id} className="text-xs">{accountName(a)}</SelectItem>)}</SelectContent>
+                    <SelectContent>{accounts.map((a) => <SelectItem key={a.id} value={a.id} className="text-xs">{accountName(a)}{a.isQr ? " · QR" : " · API"}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
               )}
@@ -774,9 +908,10 @@ export default function WhatsAppChatPage() {
         </SheetContent>
       </Sheet>
 
-      <NewChatDialog open={newChatOpen} onOpenChange={setNewChatOpen} onPick={(c) => { setNewChatOpen(false); openTemplateFor(c); }} />
+      <NewChatDialog open={newChatOpen} onOpenChange={setNewChatOpen} accounts={accounts} defaultAccountId={defaultAccount?.id}
+        onPick={(c) => { setNewChatOpen(false); openTemplateFor(c); }} onSent={onTemplateSent} />
       <SendTemplateDialog open={templateOpen} onOpenChange={setTemplateOpen}
-        accountId={templateContact?.customerId === activeId ? sendAccountId : defaultAccount?.id}
+        accountId={templateContact?.accountId || (templateContact?.customerId === activeId && !qrSend ? sendAccountId : defaultCloudAccount?.id)}
         contact={templateContact} onSent={(m) => {
           if (templateContact?.customerId && templateContact.customerId === activeId) {
             const real = mapMessage(m);

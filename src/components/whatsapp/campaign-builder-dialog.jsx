@@ -141,24 +141,39 @@ export function CampaignBuilderDialog({ open, onOpenChange, accounts = [], defau
   const [testPhone, setTestPhone] = useState("");
   const [testing, setTesting] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [message, setMessage] = useState(""); // QR numbers: the text itself
   const fileRef = useRef(null);
+  const messageRef = useRef(null);
+
+  const fromAccount = accounts.find((a) => a.id === accountId) || null;
+  /** QR-linked number: normal message instead of a template, sent slowly. */
+  const qr = Boolean(fromAccount?.isQr);
+  const renderSample = (text) => LEAD_FIELDS.reduce((s, [token]) => s.replaceAll(token, SAMPLE[token]), text || "");
+  const insertField = (token) => {
+    const el = messageRef.current;
+    const at = el ? el.selectionStart : message.length;
+    const next = message.slice(0, at) + token + message.slice(el ? el.selectionEnd : at);
+    setMessage(next);
+    requestAnimationFrame(() => { if (el) { el.focus(); el.selectionStart = el.selectionEnd = at + token.length; } });
+  };
 
   useEffect(() => {
     if (!open) return;
     setStep(1); setName(""); setTemplateId(""); setMappings([]); setHeaderMediaUrl("");
     setSegmentId(""); setFilters(EMPTY_FILTERS); setUseFilters(false); setPicked([]); setExcel(null); setPasted("");
-    setWhen("now"); setScheduledAt(""); setEstimate(null);
+    setWhen("now"); setScheduledAt(""); setEstimate(null); setMessage("");
     setAccountId(defaultAccountId || accounts[0]?.id || "");
     segmentsApi.list().then((r) => setSegments(Array.isArray(r) ? r : [])).catch(() => setSegments([]));
   }, [open, defaultAccountId, accounts]);
 
   useEffect(() => {
     if (!open || !accountId) return;
+    if (accounts.find((a) => a.id === accountId)?.isQr) { setTemplates([]); setTplState("ready"); return; }
     setTplState("loading");
     whatsappTemplatesApi.getApproved(accountId)
       .then((list) => { setTemplates(list); setTplState("ready"); })
       .catch(() => setTplState("error"));
-  }, [open, accountId]);
+  }, [open, accountId, accounts]);
 
   const template = templates.find((t) => t.id === templateId) || null;
   const varCount = template ? countVariables(template.bodyText) : 0;
@@ -245,10 +260,12 @@ export function CampaignBuilderDialog({ open, onOpenChange, accounts = [], defau
   const totalEstimate = crmEligible + contacts.length;
   const audienceEmpty = !segmentId && !activeFilters && picked.length === 0 && contacts.length === 0;
 
-  const step1Ready = name.trim() && template
-    && mappings.every((m) => String(m.value || "").trim())
-    && (!mediaHeader || /^https:\/\/.+/.test(headerMediaUrl.trim()))
-    && (!headerHasVar || String(headerVar.value || "").trim());
+  const step1Ready = qr
+    ? Boolean(name.trim() && message.trim() && message.length <= 4000 && (!headerMediaUrl.trim() || /^https:\/\/.+/.test(headerMediaUrl.trim())))
+    : name.trim() && template
+      && mappings.every((m) => String(m.value || "").trim())
+      && (!mediaHeader || /^https:\/\/.+/.test(headerMediaUrl.trim()))
+      && (!headerHasVar || String(headerVar.value || "").trim());
   const step3Ready = when !== "later" || (scheduledAt && new Date(scheduledAt) > new Date());
 
   const sendTest = async () => {
@@ -256,7 +273,9 @@ export function CampaignBuilderDialog({ open, onOpenChange, accounts = [], defau
     if (!p) return toast.error("Enter your number with country code");
     setTesting(true);
     try {
-      const msg = await whatsappSendApi.sendTemplate({
+      const msg = qr
+        ? await whatsappSendApi.sendText({ phone: `+${p}`, name: "Test", body: renderSample(message), accountId })
+        : await whatsappSendApi.sendTemplate({
         phone: `+${p}`, name: "Test", templateId, accountId,
         variables: mappings.map(sampleValue),
         headerVariable: headerHasVar ? sampleValue(headerVar) : undefined,
@@ -276,11 +295,17 @@ export function CampaignBuilderDialog({ open, onOpenChange, accounts = [], defau
     try {
       const created = await whatsappCampaignsApi.create({
         name: name.trim(),
-        templateId,
         accountId: accountId || null,
-        variableMappings: mappings.map(mappingValue),
-        headerVariable: headerHasVar ? headerVar.value : null,
-        headerMediaUrl: mediaHeader ? headerMediaUrl.trim() : null,
+        ...(qr ? {
+          type: "PERSONAL_HYBRID",
+          messageBody: message.trim(),
+          headerMediaUrl: headerMediaUrl.trim() || null,
+        } : {
+          templateId,
+          variableMappings: mappings.map(mappingValue),
+          headerVariable: headerHasVar ? headerVar.value : null,
+          headerMediaUrl: mediaHeader ? headerMediaUrl.trim() : null,
+        }),
         segmentId: segmentId || null,
         filters: activeFilters,
         customerIds: picked.map((p) => p.id),
@@ -332,10 +357,11 @@ export function CampaignBuilderDialog({ open, onOpenChange, accounts = [], defau
                       <Label className="text-xs">Send from</Label>
                       <Select value={accountId} onValueChange={(v) => { setAccountId(v); setTemplateId(""); setMappings([]); }}>
                         <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Choose a number" /></SelectTrigger>
-                        <SelectContent>{accounts.map((a) => <SelectItem key={a.id} value={a.id} className="text-xs">{accountName(a)}</SelectItem>)}</SelectContent>
+                        <SelectContent>{accounts.map((a) => <SelectItem key={a.id} value={a.id} className="text-xs">{accountName(a)}{a.isQr ? " · QR" : " · API"}</SelectItem>)}</SelectContent>
                       </Select>
                     </div>
                   )}
+                  {!qr && (
                   <div className={cn("space-y-1.5", accounts.length <= 1 && "sm:col-span-2")}>
                     <Label className="text-xs">Approved template</Label>
                     <Select value={templateId} onValueChange={chooseTemplate} disabled={tplState !== "ready" || templates.length === 0}>
@@ -345,9 +371,41 @@ export function CampaignBuilderDialog({ open, onOpenChange, accounts = [], defau
                       <SelectContent>{templates.map((t) => <SelectItem key={t.id} value={t.id} className="text-xs">{t.displayName} · {String(t.category).toLowerCase()} · {t.language}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
+                  )}
                 </div>
 
-                {template && (headerHasVar || mediaHeader || varCount > 0) && (
+                {qr && (
+                  <section className="space-y-3" aria-labelledby="cb-msg">
+                    <div className="space-y-1.5">
+                      <div className="flex items-end justify-between gap-2">
+                        <Label id="cb-msg" htmlFor="cb-message" className="text-xs">Message</Label>
+                        <span className={cn("text-2xs tabular", message.length > 4000 ? "text-destructive" : "text-muted-foreground")}>{message.length.toLocaleString()} / 4,000</span>
+                      </div>
+                      <Textarea id="cb-message" ref={messageRef} value={message} onChange={(e) => setMessage(e.target.value)} rows={7} className="text-sm"
+                        placeholder={"Hi {{lead.first_name}}, this is Priya from …"} />
+                      <div className="flex flex-wrap gap-1.5" aria-label="Insert a lead field">
+                        {LEAD_FIELDS.map(([token, label]) => (
+                          <button key={token} type="button" onClick={() => insertField(token)}
+                            className="h-7 px-2 rounded-md border border-border text-2xs hover:bg-muted/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                            + {label}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-2xs text-muted-foreground">*bold*, _italic_ and ~strike~ work like in WhatsApp. Fields are filled in for each person.</p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="cb-qr-media" className="text-xs">Attach a file (optional) — public https link</Label>
+                      <Input id="cb-qr-media" value={headerMediaUrl} onChange={(e) => setHeaderMediaUrl(e.target.value)} placeholder="https://yoursite.com/brochure.pdf" className="h-8 text-xs font-mono" />
+                      <p className="text-2xs text-muted-foreground">Images (.jpg, .png), videos (.mp4) and documents. The message becomes its caption.</p>
+                    </div>
+                    <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-2.5 text-2xs leading-relaxed">
+                      <CalendarClock className="h-3.5 w-3.5 text-warning shrink-0 mt-px" aria-hidden />
+                      QR numbers send one message every 8–16 seconds (about 300 an hour) and at most 250 a day, so WhatsApp does not flag the number. Send only to people who know you.
+                    </p>
+                  </section>
+                )}
+
+                {!qr && template && (headerHasVar || mediaHeader || varCount > 0) && (
                   <section className="space-y-3" aria-labelledby="cb-vars">
                     <h3 id="cb-vars" className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">Personalise for each person</h3>
                     {mediaHeader && (
@@ -490,9 +548,17 @@ export function CampaignBuilderDialog({ open, onOpenChange, accounts = [], defau
               <>
                 <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-xs rounded-md border border-border p-4">
                   <div><dt className="text-muted-foreground">Campaign</dt><dd className="font-medium">{name}</dd></div>
-                  <div><dt className="text-muted-foreground">Template</dt><dd className="font-medium">{template?.displayName}</dd></div>
+                  <div><dt className="text-muted-foreground">{qr ? "Message" : "Template"}</dt><dd className="font-medium truncate">{qr ? message.split("\n")[0] : template?.displayName}</dd></div>
                   <div><dt className="text-muted-foreground">From</dt><dd className="font-medium">{accountName(accounts.find((a) => a.id === accountId)) || "Default number"}</dd></div>
                   <div><dt className="text-muted-foreground">Recipients (estimate)</dt><dd className="font-medium tabular">{totalEstimate.toLocaleString()} {estimate?.excluded > 0 && <span className="text-muted-foreground font-normal">· {estimate.excluded} on DND skipped</span>}</dd></div>
+                  {qr && totalEstimate > 0 && (
+                    <div className="sm:col-span-2"><dt className="text-muted-foreground">Sending time (QR pacing)</dt>
+                      <dd className="font-medium tabular">
+                        ~{Math.max(1, Math.round((Math.min(totalEstimate, 250) * 12) / 60))} min
+                        {totalEstimate > 250 && <span className="text-muted-foreground font-normal"> · {Math.ceil(totalEstimate / 250)} days (250 a day)</span>}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
 
                 <fieldset className="space-y-2">
@@ -534,7 +600,15 @@ export function CampaignBuilderDialog({ open, onOpenChange, accounts = [], defau
                 {audienceEmpty ? "Add people in step 2" : `${crmEligible.toLocaleString()} from CRM · ${contacts.length.toLocaleString()} imported/typed`}
               </p>
             </div>
-            {template ? (
+            {qr ? (
+              message.trim() ? (
+                <div className="rounded-lg bg-card border border-border p-3 text-[13px] leading-relaxed space-y-1" aria-label="Message preview">
+                  {headerMediaUrl.trim() && <p className="text-2xs text-muted-foreground font-mono truncate">📎 {headerMediaUrl.trim().split("/").pop()}</p>}
+                  <p className="whitespace-pre-wrap break-words">{renderSample(message)}</p>
+                  <p className="text-2xs text-muted-foreground text-right">Preview with sample lead</p>
+                </div>
+              ) : <p className="text-xs text-muted-foreground">Write the message to preview it.</p>
+            ) : template ? (
               <TemplatePreview template={template} values={mappings.map(sampleValue)} headerValue={sampleValue(headerVar)} headerMediaName={mediaHeader && headerMediaUrl ? headerMediaUrl.split("/").pop() : undefined} compact />
             ) : (
               <p className="text-xs text-muted-foreground">Choose a template to preview the message.</p>

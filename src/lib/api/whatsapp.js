@@ -21,6 +21,15 @@ export const whatsappAccountsApi = {
   updateToken: (id, accessToken) => apiRequest(`/whatsapp/accounts/${id}/token`, { method: "PUT", body: { accessToken } }),
   makeDefault: (id) => apiRequest(`/whatsapp/accounts/${id}/default`, { method: "POST" }),
   disconnect: (id) => apiRequest(`/whatsapp/accounts/${id}`, { method: "DELETE" }),
+  /** autoLead: true = new chats become leads, false = review first, null = workspace setting. */
+  setAutoLead: (id, autoLead) => apiRequest(`/whatsapp/accounts/${id}/auto-lead`, { method: "PATCH", body: { autoLead } }),
+
+  // QR-linked numbers (personal / WhatsApp Business app, like WhatsApp Web)
+  qrConfig: () => apiRequest("/whatsapp/accounts/qr/config"),
+  createQr: ({ label, autoLead }) => apiRequest("/whatsapp/accounts/qr", { method: "POST", body: { label, autoLead } }),
+  /** → { state: starting|qr|connected|qr_timeout|logged_out|error|not_started, qrDataUrl, phone, error, account } */
+  linkStatus: (id) => apiRequest(`/whatsapp/accounts/${id}/qr`),
+  relink: (id) => apiRequest(`/whatsapp/accounts/${id}/relink`, { method: "POST" }),
 };
 
 /** Workspace Meta app credentials (admins). Blank appSecret / verifyToken keeps the stored one. */
@@ -215,6 +224,11 @@ export function onRealtimeStatus(fn) {
 /** Every inbox event: new/updated messages ({type:"message"}) and contact changes ({type:"conversation"}). */
 export function subscribeInboundMessages(onEvent) {
   return onTenantTopic("whatsapp.conversations", onEvent);
+}
+
+/** A number changed (QR linked, logged out, …): receives the account view. */
+export function subscribeAccountChanges(onChange) {
+  return onTenantTopic("whatsapp.accounts", onChange);
 }
 
 /** Live campaign counters. onProgress receives { campaignId, status, sentCount, ... }. */

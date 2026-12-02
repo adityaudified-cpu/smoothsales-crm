@@ -31,7 +31,9 @@ const STATUS = {
 const STATUS_FILTERS = ["all", "APPROVED", "PENDING", "REJECTED", "DRAFT"];
 
 export default function WhatsAppTemplatesPage() {
-  const { accounts, defaultAccount, isLoading: accountsLoading } = useWaAccounts();
+  // Templates live in a WhatsApp Business Account: only Business API (Cloud) numbers have them.
+  const { cloudAccounts: accounts, defaultCloudAccount: defaultAccount, accounts: allAccounts, isLoading: accountsLoading } = useWaAccounts();
+  const qrOnly = !accountsLoading && accounts.length === 0 && allAccounts.length > 0;
   const [templates, setTemplates] = useState([]);
   const [state, setState] = useState("loading");
   const [syncing, setSyncing] = useState(false);
@@ -142,9 +144,14 @@ export default function WhatsAppTemplatesPage() {
       </header>
 
       {noNumber && (
-        <div className="mx-4 sm:mx-6 mb-3 flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
+        <div className="mx-4 sm:mx-6 mb-3 flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
           <AlertTriangle className="h-4 w-4 text-warning shrink-0" aria-hidden />
-          Templates live in a WhatsApp Business account. <Link href="/whatsapp/connect" className="font-medium text-primary hover:underline">Connect a number</Link> first.
+          <span>
+            {qrOnly
+              ? "Your numbers are linked by QR code — they send normal messages and need no templates. Templates are only for WhatsApp Business API numbers. "
+              : "Templates live in a WhatsApp Business account. "}
+            <Link href="/whatsapp/connect" className="font-medium text-primary hover:underline">Add a Business API number</Link>{qrOnly ? " to use them." : " first."}
+          </span>
         </div>
       )}
 
