@@ -6,7 +6,7 @@ export function AuthSplitLayout({ children }) {
   const benefits = [
     "Zero-drop lead routing from Meta, WhatsApp, and IndiaMART",
     "High-velocity call disposition with automatic SLA follow-ups",
-    "Built-in channel partner commissions and statutory compliance",
+    "Shared WhatsApp inbox and paced campaigns on your own numbers",
   ];
 
   return (
@@ -35,7 +35,7 @@ export function AuthSplitLayout({ children }) {
         {/* Value Proposition & Feature Bullets Center */}
         <div className="relative z-10 max-w-md space-y-8 my-auto">
           <h1 className="text-3xl font-heading font-extrabold leading-tight text-white">
-            Run every lead, every channel, every partner — in one place.
+            Every lead, every call, every chat — in one place.
           </h1>
 
           <div className="space-y-4">

@@ -15,6 +15,7 @@ Backup before any removal: git tag `backup/pre-production-audit-2026-12-04` on b
 | A3 | Dashboard was 100% fake ("Jaipur Interiors", hardcoded numbers, fake TAT breaches, a gamified trial widget, a setup checklist with pre-ticked steps). | **Rebuilt** on new `GET /dashboard/overview` |
 | A4 | Call recordings (`/calls/recordings/{file}`) were served to any logged-in user of any workspace, with no path normalisation. | **Fixed**: only files linked to a call in the caller's workspace are served |
 | A5 | Generated report CSVs (lead PII) could be downloaded by any user who had the id. | **Fixed**: only the requester or an admin |
+| A6 | Found in the end-to-end test: every `POST /auth/register` failed with HTTP 500. The global email check (`COUNT(*) > 0` in native SQL) returns a number on MySQL/MariaDB, and Spring cannot cast it to a boolean. | **Fixed**: count in SQL, compare in Java. Signup verified in the browser, landing on the dashboard |
 
 ### P1: broken or misleading
 
@@ -32,6 +33,7 @@ Backup before any removal: git tag `backup/pre-production-audit-2026-12-04` on b
 | B10 | Refresh token was sent in the URL query string (shows up in access logs). | Fixed: sent in the body |
 | B11 | Customers page: "Add", "Edit" and "Remove" said "coming soon", and "Export" showed a success toast without a file. | Fixed: CSV export, edit opens profile, remove calls the API |
 | B12 | Distributions page showed a "0.8s SLA" badge and "3 rules live" that were invented. | Removed |
+| B13 | Top bar always said "SmoothSales Workspace": the login response's workspace name was dropped. The signup panel advertised partner commissions, which the product does not have. | Fixed |
 
 ### Removed (fake or orphaned, no backend behind them)
 
@@ -62,7 +64,9 @@ Backup before any removal: git tag `backup/pre-production-audit-2026-12-04` on b
 6. **`/uploads/**` is public**: WhatsApp media relies on unguessable UUID file names. Move it to signed short-lived URLs.
 7. **Recent activity feed is workspace-wide** for every role. Scope it like the KPIs.
 8. **Report generation** runs inside the request (self-invoked `@Async`), and download still has a `Thread.sleep` fallback.
-9. **Leads › Businesses saved accounts** and **Leads › Uploads history** are browser-only.
+9. **Leads › Uploads history** is browser-only.
+10. **Mixed collations in migrations**: 17 migrations pin `utf8mb4_general_ci` and 3 pin `utf8mb4_unicode_ci`. On a database created with a different default, V38 fails with "Illegal mix of collations". Pin one collation in a new migration before the next fresh install.
+11. **Test and lint gaps**: 8 tests in `MetaWebhookApiIntegrationTest` fail on `main` before and after this work. The frontend has no `eslint.config`, so `eslint` cannot run (`next build` is the only check).
 
 ## 4. SaaS features worth adding (what competitors ship)
 

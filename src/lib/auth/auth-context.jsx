@@ -27,6 +27,8 @@ function mapAuthResponse(res) {
     designation: res.designation,
     avatarUrl: res.avatarUrl,
     permissions: res.permissions ? Array.from(res.permissions) : [],
+    tenantId: res.tenantId,
+    tenantName: res.tenantName,
     avatarColor: "bg-primary text-primary-foreground",
   };
 }

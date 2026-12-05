@@ -64,10 +64,12 @@ export function Topbar() {
       {/* Right: Tenant pill, Notifications, User Avatar */}
       <div className="flex items-center gap-2">
         {/* Tenant Switcher Pill */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background border border-border text-xs font-medium text-foreground">
-          <Building2 className="h-3.5 w-3.5 text-primary shrink-0" />
-          <span>{user?.tenantName || user?.companyName || "SmoothSales Workspace"}</span>
-        </div>
+        {user?.tenantName && (
+          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background border border-border text-xs font-medium text-foreground max-w-[220px]">
+            <Building2 className="h-3.5 w-3.5 text-primary shrink-0" />
+            <span className="truncate">{user.tenantName}</span>
+          </div>
+        )}
 
         {/* Notifications Bell */}
         <DropdownMenu>
