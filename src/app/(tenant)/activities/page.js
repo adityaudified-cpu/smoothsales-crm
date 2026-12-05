@@ -70,6 +70,12 @@ export default function ActivitiesPage() {
   const { openCallOutcomeDrawer } = useCallOutcome();
 
   const [bucket, setBucket] = useState("all");
+
+  // Deep links from the dashboard: /activities?bucket=overdue|today|upcoming|completed
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("bucket");
+    if (requested && BUCKET_TABS.some((tab) => tab.id === requested)) setBucket(requested);
+  }, []);
   const [scope, setScope] = useState("team");
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [search, setSearch] = useState("");

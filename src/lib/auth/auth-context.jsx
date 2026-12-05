@@ -37,11 +37,11 @@ const AuthContext = createContext({
   isLoading: true,
   pendingOtpUser: null,
   login: async () => {},
+  register: async () => {},
   verifyOtp: async () => {},
   resendOtp: async () => {},
   logout: () => {},
   updateUser: () => {},
-  switchDemoRole: () => {},
 });
 
 export function AuthProvider({ children }) {
@@ -49,21 +49,30 @@ export function AuthProvider({ children }) {
   const [pendingOtpUser, setPendingOtpUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Hydrate from localStorage on mount
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(AUTH_SESSION_KEY);
-      if (stored) setUser(JSON.parse(stored));
-      const pending = localStorage.getItem(PENDING_OTP_KEY);
-      if (pending) setPendingOtpUser(JSON.parse(pending));
-    } catch {}
-    setIsLoading(false);
-  }, []);
-
   const persistUser = (u) => {
     setUser(u);
     try { if (u) localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(u)); else localStorage.removeItem(AUTH_SESSION_KEY); } catch {}
   };
+
+  // Hydrate from localStorage for a fast first paint, then re-check the session with the server
+  // so role / permission changes and deactivated accounts take effect without a fresh login.
+  useEffect(() => {
+    let hasSession = false;
+    try {
+      const stored = localStorage.getItem(AUTH_SESSION_KEY);
+      if (stored) { setUser(JSON.parse(stored)); hasSession = true; }
+      const pending = localStorage.getItem(PENDING_OTP_KEY);
+      if (pending) setPendingOtpUser(JSON.parse(pending));
+    } catch {}
+    setIsLoading(false);
+    if (!hasSession) return;
+    authApi.me()
+      .then((res) => { const mapped = mapAuthResponse(res); if (mapped?.id) persistUser(mapped); })
+      .catch((err) => {
+        // Only a definite auth failure ends the session; network blips keep the cached user.
+        if (err?.status === 401 || err?.status === 403) { clearAuthTokens(); persistUser(null); }
+      });
+  }, []);
 
   /**
    * Step 1: POST /auth/login
@@ -110,6 +119,15 @@ export function AuthProvider({ children }) {
     return { success: true, user: mapped };
   };
 
+  /** POST /auth/register — new workspace + owner account; signs the owner in. */
+  const register = async (details) => {
+    const res = await authApi.register(details);
+    setAuthTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
+    const mapped = mapAuthResponse(res);
+    persistUser(mapped);
+    return { user: mapped };
+  };
+
   const resendOtp = async () => {
     if (!pendingOtpUser?.email) throw new Error("No pending OTP session.");
     await authApi.resendOtp(pendingOtpUser.email);
@@ -132,10 +150,8 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
-  const switchDemoRole = () => {};
-
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: !!user, isLoading, pendingOtpUser, login, verifyOtp, resendOtp, logout, updateUser, switchDemoRole }}>
+    <AuthContext.Provider value={{ user, isAuthenticated: !!user, isLoading, pendingOtpUser, login, register, verifyOtp, resendOtp, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

@@ -45,23 +45,21 @@ export function normalizeRole(role = "") {
 // Any custom role that has USERS_VIEW permission automatically gets /teams access.
 export const PERMISSION_ROUTE_MAP = {
   DASHBOARD_VIEW:   ["/dashboard"],
-  MONITORING_VIEW:  ["/distribution-rules", "/forecasting"],
 
   // Leads & Customers — CUSTOMERS_VIEW or LEADS_VIEW unlocks the leads hub
   CUSTOMERS_VIEW:   [
     "/leads", "/leads/active", "/leads/worked", "/leads/customers",
     "/leads/businesses", "/leads/documents", "/leads/segments",
-    "/leads/uploads", "/leads/distributions", "/contacts",
+    "/leads/uploads", "/leads/distributions",
   ],
   LEADS_VIEW:       [
     "/leads", "/leads/active", "/leads/worked", "/leads/customers",
     "/leads/businesses", "/leads/documents", "/leads/segments",
     "/leads/uploads", "/leads/distributions",
   ],
-  LEADS_ASSIGN:     ["/distribution-rules"],
 
   // Deals & Pipeline
-  CUSTOMERS_EDIT:   ["/deals", "/pipelines"],
+  CUSTOMERS_EDIT:   ["/deals"],
 
   // Activities (calls)
   CALLS_VIEW:       ["/activities"],
@@ -70,11 +68,11 @@ export const PERMISSION_ROUTE_MAP = {
   WHATSAPP_VIEW:    [
     "/whatsapp", "/whatsapp/chat", "/whatsapp/connect",
     "/whatsapp/campaigns", "/whatsapp/templates", "/whatsapp/settings",
-    "/whatsapp/ai-agent", "/whatsapp/automation",
+    
   ],
 
   // Reports
-  REPORTS_VIEW:     ["/reports", "/reports/caller-scorecard"],
+  REPORTS_VIEW:     ["/reports"],
 
   // User & Role management
   USERS_VIEW:       ["/teams"],
@@ -82,16 +80,15 @@ export const PERMISSION_ROUTE_MAP = {
 
   // Settings
   SETTINGS_VIEW:    [
-    "/settings", "/settings/branding", "/settings/domain", "/settings/custom-fields",
+    "/settings",
   ],
 
   // Billing & Partners (admin-level, but permission-gated)
-  SETTINGS_EDIT:    ["/billing"],
 
   // Always accessible to any authenticated user (no specific permission needed)
   _AUTHENTICATED:   [
-    "/notifications", "/profile", "/channels", "/integrations",
-    "/partners", "/partner-onboarding", "/commission-ledger",
+    "/notifications", "/profile", "/integrations",
+    
   ],
 };
 
@@ -99,22 +96,22 @@ export const PERMISSION_ROUTE_MAP = {
 // Used ONLY when user.permissions array is empty (demo accounts, no backend).
 const ROLE_ROUTE_FALLBACK = {
   [ROLES.ADMIN]: [
-    "/dashboard", "/leads", "/contacts", "/deals", "/activities", "/forecasting",
-    "/pipelines", "/distribution-rules", "/teams", "/permissions", "/channels",
-    "/partners", "/partner-onboarding", "/commission-ledger", "/integrations",
-    "/reports", "/whatsapp", "/notifications", "/profile", "/settings", "/billing",
+    "/dashboard", "/leads", "/deals", "/activities",
+    "/teams", "/permissions",
+    "/integrations",
+    "/reports", "/whatsapp", "/notifications", "/profile", "/settings",
   ],
   [ROLES.MANAGER]: [
-    "/dashboard", "/leads", "/contacts", "/deals", "/activities", "/forecasting",
-    "/pipelines", "/distribution-rules", "/teams", "/channels", "/partners",
+    "/dashboard", "/leads", "/deals", "/activities",
+    "/teams",
     "/reports", "/whatsapp", "/notifications", "/profile", "/settings",
   ],
   [ROLES.TEAM_LEADER]: [
-    "/dashboard", "/leads", "/contacts", "/deals", "/activities", "/pipelines",
+    "/dashboard", "/leads", "/deals", "/activities",
     "/teams", "/reports", "/whatsapp", "/notifications", "/profile", "/settings",
   ],
   [ROLES.SALES_USER]: [
-    "/dashboard", "/leads", "/contacts", "/deals", "/activities",
+    "/dashboard", "/leads", "/deals", "/activities",
     "/whatsapp", "/notifications", "/profile", "/settings",
   ],
   [ROLES.SUPER_ADMIN]: ["/admin"],

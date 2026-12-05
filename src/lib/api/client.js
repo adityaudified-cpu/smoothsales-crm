@@ -58,7 +58,12 @@ let refreshing = null;
 async function refreshAccessToken() {
   const refreshToken = readToken(REFRESH_TOKEN_KEY);
   if (!refreshToken) return false;
-  refreshing ||= fetch(buildUrl("/auth/refresh", { refreshToken }), { method: "POST" })
+  // Token goes in the body: query strings end up in proxy and access logs.
+  refreshing ||= fetch(buildUrl("/auth/refresh"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ refreshToken }),
+  })
     .then(async (response) => {
       if (!response.ok) return false;
       const body = await response.json();

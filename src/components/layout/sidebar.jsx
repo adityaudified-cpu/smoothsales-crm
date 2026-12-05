@@ -15,7 +15,6 @@ import {
   LayoutDashboard,
   Users,
   Kanban,
-  GitBranch,
   UsersRound,
   ShieldCheck,
   Plug,
@@ -28,7 +27,6 @@ import {
   ChevronDown,
   Check,
   CalendarCheck,
-  TrendingUp,
   Bell,
   MessageCircle,
   Bot,
@@ -100,7 +98,7 @@ export function Sidebar() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggleSidebar]);
 
-  const { user, logout, switchDemoRole } = useAuth();
+  const { user, logout } = useAuth();
   const [leadsExpanded, setLeadsExpanded] = useState(true);
   const [waExpanded, setWaExpanded] = useState(false);
 
@@ -135,7 +133,6 @@ export function Sidebar() {
         },
         { name: "Deals & Pipeline", href: "/deals", icon: Kanban, permission: "CUSTOMERS_EDIT" },
         { name: "Follow-ups & To-dos", href: "/activities", icon: CalendarCheck, permission: "CALLS_VIEW" },
-        { name: "Forecasting", href: "/forecasting", icon: TrendingUp, permission: "MONITORING_VIEW" },
         {
           name: "WhatsApp",
           href: "/whatsapp/chat",
@@ -148,12 +145,9 @@ export function Sidebar() {
             { name: "Live Chat", href: "/whatsapp/chat" },
             { name: "Campaigns", href: "/whatsapp/campaigns" },
             { name: "Templates", href: "/whatsapp/templates" },
-            { name: "Settings & Anti-Ban", href: "/whatsapp/settings" },
-            { name: "AI Agent", href: "/whatsapp/ai-agent" },
-            { name: "Automation", href: "/whatsapp/automation" },
+            { name: "Settings", href: "/whatsapp/settings" },
           ],
         },
-        { name: "Distribution Rules", href: "/distribution-rules", icon: GitBranch, permission: "LEADS_ASSIGN" },
         { name: "Teams & Users", href: "/teams", icon: UsersRound, permission: "USERS_VIEW" },
         { name: "Permissions", href: "/permissions", icon: ShieldCheck, permission: "ROLES_VIEW" },
       ],
