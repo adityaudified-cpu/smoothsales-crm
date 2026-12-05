@@ -190,6 +190,20 @@ export function updatesToCustomerPatch(updates) {
   if ("preferred_service" in updates) patch.propertyInterest = updates.preferred_service || null;
   if ("lead_priority" in updates) patch.priority = priorityToApi(updates.lead_priority);
   if ("last_user_remark" in updates) patch.notes = updates.last_user_remark || null;
+  // Blank clears the city on the backend (null would mean "leave it").
+  if ("city" in updates) patch.preferredLocation = updates.city || "";
+  // A negative budget clears it on the backend.
+  if ("budget_min" in updates) patch.budgetMin = updates.budget_min == null || updates.budget_min === "" ? -1 : Number(updates.budget_min);
+  if ("budget_max" in updates) patch.budgetMax = updates.budget_max == null || updates.budget_max === "" ? -1 : Number(updates.budget_max);
+  if ("next_followup" in updates) {
+    const when = updates.next_followup ? new Date(updates.next_followup) : null;
+    if (when && !Number.isNaN(when.getTime())) patch.followUpAt = when.toISOString();
+    else patch.clearFollowUp = true;
+  }
+  // Only the keys given change; a blank value removes that field.
+  if ("custom_fields" in updates && updates.custom_fields && typeof updates.custom_fields === "object") {
+    patch.customFields = Object.fromEntries(Object.entries(updates.custom_fields).map(([k, v]) => [k, v == null ? "" : String(v)]));
+  }
   return Object.keys(patch).length ? patch : null;
 }
 

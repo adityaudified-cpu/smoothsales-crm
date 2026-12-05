@@ -2,7 +2,7 @@
 
 import React, { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Sidebar } from "@/components/layout/sidebar";
+import { MobileNavButton, Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { useAuth } from "@/lib/auth/auth-context";
 import { hasRouteAccess } from "@/lib/auth/permissions";
@@ -34,7 +34,12 @@ export default function TenantLayout({ children }) {
 
       {/* Main Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Topbar />
+        <div className="flex shrink-0">
+          <MobileNavButton />
+          <div className="flex-1 min-w-0">
+            <Topbar />
+          </div>
+        </div>
         <main
           className={
             isWhatsAppChat

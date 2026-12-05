@@ -10,9 +10,8 @@ import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { DeliveryLog } from "@/components/integrations/delivery-log";
-import { DETAIL_KEYS, IntegrationCard } from "@/components/integrations/integration-card";
+import { IntegrationCard } from "@/components/integrations/integration-card";
 import { Empty, LoadError, ago } from "@/components/integrations/shared";
-import { UniversalConfigModal } from "@/components/integrations/universal-config-modal";
 import { deleteIntegration, listIntegrations, saveIntegration, testIntegration } from "@/lib/api/integrations";
 import { websiteChatApi } from "@/lib/api/website-chat";
 import { INTEGRATION_CATALOG } from "@/lib/integrations-catalog";
@@ -65,8 +64,6 @@ export default function IntegrationsPage() {
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
   const [onlyConnected, setOnlyConnected] = useState(false);
-  const [selected, setSelected] = useState(null);
-  const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(null);
   const [toggling, setToggling] = useState(null);
   const [disconnecting, setDisconnecting] = useState(null);
@@ -111,22 +108,7 @@ export default function IntegrationsPage() {
 
   const configure = (item) => {
     if (item.key === "whatsapp") router.push("/whatsapp/connect");
-    else if (DETAIL_KEYS.has(item.key)) router.push(`/integrations/${item.key}`);
-    else setSelected(item);
-  };
-
-  const save = async (key, payload, close = false) => {
-    setSaving(true);
-    try {
-      await saveIntegration(key, payload);
-      toast.success("Saved");
-      if (close) setSelected(null);
-      await load();
-    } catch (e) {
-      toast.error(e?.message || "Could not save");
-    } finally {
-      setSaving(false);
-    }
+    else router.push(`/integrations/${item.key}`);
   };
 
   const toggle = async (item, on) => {
@@ -247,7 +229,6 @@ export default function IntegrationsPage() {
         </>
       )}
 
-      {selected && <UniversalConfigModal integration={selected} isOpen onClose={() => setSelected(null)} onSave={save} saving={saving} />}
 
       <AlertDialog open={!!disconnecting} onOpenChange={(o) => { if (!o && !removing) setDisconnecting(null); }}>
         <AlertDialogContent>

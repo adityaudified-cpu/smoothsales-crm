@@ -30,6 +30,8 @@ import {
   Bell,
   MessageCircle,
   Bot,
+  Menu,
+  X,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useAuth } from "@/lib/auth/auth-context";
@@ -74,13 +76,51 @@ const sidebarStore = {
   },
 };
 
+const MOBILE_NAV_EVENT = "smoothsales-mobile-nav";
+
+/** Opens the sidebar as a drawer below the md breakpoint, where it is hidden. */
+export function MobileNavButton() {
+  return (
+    <button
+      type="button"
+      onClick={() => window.dispatchEvent(new Event(MOBILE_NAV_EVENT))}
+      aria-label="Open navigation"
+      aria-controls="app-sidebar"
+      className="md:hidden h-14 w-12 shrink-0 flex items-center justify-center border-b border-r border-border bg-card text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      <Menu className="h-5 w-5" aria-hidden />
+    </button>
+  );
+}
+
 export function Sidebar() {
   const pathname = usePathname();
-  const isCollapsed = React.useSyncExternalStore(
+  const storedCollapsed = React.useSyncExternalStore(
     sidebarStore.subscribe,
     sidebarStore.getSnapshot,
     sidebarStore.getServerSnapshot
   );
+  const [mobileOpen, setMobileOpen] = useState(false);
+  // The drawer always shows labels; the collapsed rail is a desktop preference.
+  const isCollapsed = storedCollapsed && !mobileOpen;
+
+  useEffect(() => {
+    const open = () => setMobileOpen(true);
+    window.addEventListener(MOBILE_NAV_EVENT, open);
+    return () => window.removeEventListener(MOBILE_NAV_EVENT, open);
+  }, []);
+
+  // Close the drawer after navigating.
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const onKey = (e) => e.key === "Escape" && setMobileOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
 
   const toggleSidebar = React.useCallback(() => {
     sidebarStore.toggle();
@@ -173,13 +213,34 @@ export function Sidebar() {
 
   return (
     <TooltipProvider delayDuration={150}>
+      {mobileOpen && (
+        <div
+          aria-hidden
+          onClick={() => setMobileOpen(false)}
+          className="fixed inset-0 z-40 bg-foreground/40 md:hidden motion-safe:animate-in motion-safe:fade-in-0"
+        />
+      )}
       <aside
+        id="app-sidebar"
         suppressHydrationWarning
         className={cn(
-          "bg-card border-r border-border flex flex-col h-screen select-none shrink-0 sticky top-0 transition-[width] duration-300 ease-in-out z-20 relative",
-          isCollapsed ? "w-[72px]" : "w-[256px]"
+          "bg-card border-r border-border flex flex-col h-screen select-none shrink-0 top-0 ease-in-out",
+          "fixed inset-y-0 left-0 z-50 shadow-overlay motion-safe:transition-[transform,width] motion-safe:duration-300",
+          "md:relative md:z-20 md:translate-x-0 md:shadow-none",
+          mobileOpen ? "translate-x-0" : "-translate-x-full",
+          isCollapsed ? "w-[72px]" : "w-[256px] max-w-[85vw]"
         )}
       >
+        {mobileOpen && (
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close navigation"
+            className="md:hidden absolute right-2 top-3 z-50 h-8 w-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        )}
         {/* Floating Border Collapse/Expand Button positioned on outer edge */}
         <Tooltip delayDuration={200}>
           <TooltipTrigger asChild>
@@ -187,7 +248,7 @@ export function Sidebar() {
               suppressHydrationWarning
               onClick={toggleSidebar}
               aria-label={isCollapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}
-              className="absolute -right-3 top-4 z-40 h-6 w-6 rounded-full bg-card border border-border shadow-sm flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent hover:border-primary/50 transition-all duration-200 cursor-pointer group hover:scale-110 active:scale-95"
+              className="hidden md:flex absolute -right-3 top-4 z-40 h-6 w-6 rounded-full bg-card border border-border shadow-sm items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent hover:border-primary/50 transition-all duration-200 cursor-pointer group hover:scale-110 active:scale-95"
             >
               {isCollapsed ? (
                 <ChevronsRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 text-foreground" />

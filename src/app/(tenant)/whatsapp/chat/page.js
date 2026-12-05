@@ -673,6 +673,26 @@ export default function WhatsAppChatPage() {
     loadConversations().then(() => { if (id) select(id); });
   };
 
+  // Deep link from a lead: /whatsapp/chat?customer=<id> opens that chat, or the template
+  // dialog when there is no chat with them yet (a first message must be a template).
+  const deepLinked = useRef(false);
+  useEffect(() => {
+    if (deepLinked.current || listState !== "ready") return;
+    deepLinked.current = true;
+    const id = new URLSearchParams(window.location.search).get("customer");
+    if (!id) return;
+    if (conversations.some((c) => c.id === id)) { select(id); return; }
+    customersApi.get(id)
+      .then((c) => openTemplateFor({
+        customerId: String(c.id),
+        name: c.fullName || `${c.firstName || ""} ${c.lastName || ""}`.trim(),
+        firstName: c.firstName,
+        phone: c.phone,
+      }))
+      .catch((e) => toast.error("Could not open this lead's chat", { description: e?.message }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listState, conversations, select]);
+
   const accountLabelOf = (id) => (accounts.length > 1 ? accountById(id)?.label : null);
 
   // Group thread by day

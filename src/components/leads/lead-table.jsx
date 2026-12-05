@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useRef } from "react";
+import React, { useEffect, useMemo, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -81,6 +81,7 @@ import { toast } from "sonner";
 import { formatCellValue, formatINR, parseValidDate } from "@/lib/format-cell-value";
 import { LEADS_COLUMNS_CONFIG } from "@/lib/leads-columns.config";
 import { encodeLeadId } from "@/lib/lead-id-codec";
+import { saveLeadQueue } from "@/lib/lead-queue";
 import { OccurrenceCountBadge } from "@/components/leads/LeadAttributionsModal";
 import { useCallOutcome } from "@/lib/call-outcome-context";
 
@@ -1081,6 +1082,13 @@ export function LeadTable({
     getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
   });
+
+  // Remember the order on screen so the lead page can step through it with Prev / Next.
+  const sortedRows = table.getSortedRowModel().rows;
+  const queueKey = sortedRows.map((row) => row.id).join(",");
+  useEffect(() => {
+    if (queueKey) saveLeadQueue(queueKey.split(","));
+  }, [queueKey]);
 
   const pageIndex = table.getState().pagination.pageIndex;
   const pageSize = table.getState().pagination.pageSize;

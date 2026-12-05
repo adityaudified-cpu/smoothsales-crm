@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useLeads } from "@/lib/hooks/use-leads";
 import { usePersistedState } from "@/lib/hooks/use-persisted-state";
-import { listLeadDocuments, formatFileSize } from "@/lib/document-store";
+import { documentsApi } from "@/lib/api/customers";
+import { DocumentPreview, fileSize as formatFileSize } from "@/components/leads/detail/lead-documents-card";
 import { estimateDealValue } from "@/lib/leads-workspace";
 import { formatINR } from "@/lib/format-cell-value";
-import { DocumentPreviewDialog } from "@/components/leads/document-preview-dialog";
 import { toast } from "sonner";
 import { LeadsPageHeader } from "@/components/leads/leads-page-header";
 import { BusinessFormDialog } from "@/components/leads/business-form-dialog";
@@ -29,7 +29,14 @@ export default function BusinessesPage() {
   const [attachLeadId, setAttachLeadId] = useState("");
   const savedList = Array.isArray(savedAccounts) ? savedAccounts : [];
 
-  useEffect(() => { listLeadDocuments().then((items) => setDocuments(items || [])).catch(() => setDocuments([])); }, []);
+  // Documents stored on the server for leads the user can see, in the shape this page lists.
+  useEffect(() => {
+    documentsApi.list()
+      .then((items) => setDocuments((Array.isArray(items) ? items : []).map((d) => ({
+        ...d, leadId: d.customerId, leadName: d.customerName, filename: d.fileName, size: d.fileSizeBytes,
+      }))))
+      .catch(() => setDocuments([]));
+  }, []);
 
   // Purge any legacy/cached BuyBuzz entry from client storage
   useEffect(() => {
@@ -208,7 +215,7 @@ export default function BusinessesPage() {
           onSubmit={submitBusiness}
         />
       )}
-      <DocumentPreviewDialog document={previewDocument} onOpenChange={(open) => !open && setPreviewDocument(null)} />
+      <DocumentPreview doc={previewDocument} onClose={() => setPreviewDocument(null)} />
     </div>
   );
 }

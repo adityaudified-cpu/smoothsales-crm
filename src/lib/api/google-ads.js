@@ -59,6 +59,20 @@ export async function getGoogleAdsStats(id) {
   return apiRequest(`/integrations/google-ads/${id}/stats`);
 }
 
+/** Forms seen on this webhook, each with its questions, a sample answer and the lead field it goes to. */
+export async function getGoogleAdsForms(id) {
+  return apiRequest(`/integrations/google-ads/${id}/forms`);
+}
+
+export async function saveGoogleAdsForm(id, formId, { label, fieldMapping }) {
+  return apiRequest(`/integrations/google-ads/${id}/forms/${formId}`, { method: "PUT", body: { label, fieldMapping } });
+}
+
+/** Creates leads again from the form's failed and paused submissions, with the current mapping. */
+export async function reprocessGoogleAdsForm(id, formId) {
+  return apiRequest(`/integrations/google-ads/${id}/forms/${formId}/reprocess`, { method: "POST" });
+}
+
 export async function getGoogleAdsMappings(id) {
   return apiRequest(`/integrations/google-ads/${id}/mappings`);
 }
