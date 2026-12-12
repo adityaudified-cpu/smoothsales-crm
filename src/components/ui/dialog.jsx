@@ -16,7 +16,7 @@ const DialogOverlay = React.forwardRef(({ className, style, ...props }, ref) => 
     ref={ref}
     style={{ backgroundColor: "rgba(0, 0, 0, 0.65)", ...style }}
     className={cn(
-      "fixed inset-0 z-50 backdrop-blur-xs transition-opacity duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 backdrop-blur-[1px] transition-opacity duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
     )}
     {...props}
@@ -34,12 +34,12 @@ const DialogContent = React.forwardRef(({ className, children, style, ...props }
         top: "50%",
         left: "50%",
         transform: "translate(-50%, -50%)",
-        maxHeight: "90vh",
+        maxHeight: "90dvh",
         zIndex: 51,
         ...style,
       }}
       className={cn(
-        "fixed left-1/2 top-1/2 z-51 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 border border-border bg-card p-6 shadow-2xl duration-200 sm:rounded-2xl max-h-[90vh] overflow-y-auto data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+        "fixed left-1/2 top-1/2 z-[51] grid w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 border border-border bg-card p-5 sm:p-6 shadow-2xl duration-200 rounded-xl sm:rounded-2xl max-h-[90dvh] overflow-y-auto data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
         className
       )}
       {...props}

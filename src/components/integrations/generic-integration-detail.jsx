@@ -159,19 +159,21 @@ export function GenericIntegrationDetail() {
         setFieldMappings(data.config?.fieldMappings || catalogItem?.defaultFieldMappings || []);
         
         // Webhook URL resolution
+        const publicApiOrigin = (process.env.NEXT_PUBLIC_PUBLIC_API_URL || "https://api.udified.com").replace(/\/$/, "");
         const resolvedUrl = data.webhookUrlMasked || 
           (typeof window !== "undefined" 
             ? `${window.location.origin}/api/v1/integrations/webhooks/lead?key=${data.webhookKeyHint || rawKey}`
-            : `https://api.smoothsales.in/api/v1/integrations/webhooks/lead?key=${rawKey}`);
+            : `${publicApiOrigin}/api/v1/integrations/webhooks/lead?key=${rawKey}`);
         setWebhookUrl(resolvedUrl);
         setWebhookKey(data.webhookKeyHint || `sec_${rawKey}_live_2026`);
       } else {
         // Fallback from catalog
         setEnabled(catalogItem?.enabled ?? false);
         setFieldMappings(catalogItem?.defaultFieldMappings || []);
+        const publicApiOrigin = (process.env.NEXT_PUBLIC_PUBLIC_API_URL || "https://api.udified.com").replace(/\/$/, "");
         const fallbackUrl = typeof window !== "undefined"
           ? `${window.location.origin}/api/v1/integrations/webhooks/lead?key=${rawKey}`
-          : `https://api.smoothsales.in/api/v1/integrations/webhooks/lead?key=${rawKey}`;
+          : `${publicApiOrigin}/api/v1/integrations/webhooks/lead?key=${rawKey}`;
         setWebhookUrl(fallbackUrl);
         setWebhookKey(`sec_${rawKey}_live_2026`);
       }
@@ -179,9 +181,10 @@ export function GenericIntegrationDetail() {
       console.warn("Could not load backend integration record, using catalog defaults:", err?.message);
       setEnabled(catalogItem?.enabled ?? false);
       setFieldMappings(catalogItem?.defaultFieldMappings || []);
+      const publicApiOrigin = (process.env.NEXT_PUBLIC_PUBLIC_API_URL || "https://api.udified.com").replace(/\/$/, "");
       const fallbackUrl = typeof window !== "undefined"
         ? `${window.location.origin}/api/v1/integrations/webhooks/lead?key=${rawKey}`
-        : `https://api.smoothsales.in/api/v1/integrations/webhooks/lead?key=${rawKey}`;
+        : `${publicApiOrigin}/api/v1/integrations/webhooks/lead?key=${rawKey}`;
       setWebhookUrl(fallbackUrl);
       setWebhookKey(`sec_${rawKey}_live_2026`);
     } finally {

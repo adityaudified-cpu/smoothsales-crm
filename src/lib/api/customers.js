@@ -52,11 +52,17 @@ export const callsApi = {
 };
 
 export const remindersApi = {
-  // { customerId, title, notes, dueAt, type: CALL|WHATSAPP|EMAIL|SITE_VISIT|FOLLOW_UP|OTHER, assignedUserId }
+  // { customerId, title, description, notes, dueAt, type, priority, location, reminderOffsetMinutes, reminderChannels, repeatType, repeatIntervalDays, repeatUntil, repeatCount, checklistItems, assignedUserId }
   create: (body) => apiRequest("/reminders", { method: "POST", body }),
   mine: () => apiRequest("/reminders/my"),
-  forCustomer: (customerId) => apiRequest(`/reminders/customer/${customerId}`),
-  complete: (id) => apiRequest(`/reminders/${id}/complete`, { method: "PATCH" }),
+  forCustomer: async (customerId, { page = 0, size = 50 } = {}) =>
+    unwrapPage(await apiRequest(`/reminders/customer/${customerId}`, { query: { page, size } })),
+  complete: (id, body) =>
+    apiRequest(`/followups/${id}/complete`, { method: "PATCH", body: body || {} }),
+  reschedule: (id, { dueAt, notes }) =>
+    apiRequest(`/followups/${id}/reschedule`, { method: "PATCH", body: { dueAt, notes } }),
+  snooze: (id, body) =>
+    apiRequest(`/followups/${id}/snooze`, { method: "PATCH", body: body || { minutes: 30 } }),
   remove: (id) => apiRequest(`/reminders/${id}`, { method: "DELETE" }),
 };
 

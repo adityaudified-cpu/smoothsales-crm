@@ -1,10 +1,11 @@
 "use client";
 
-import React from "react";
-import { Card } from "@/components/ui/card";
-import { LEAD_VOLUME_TREND_7D } from "@/lib/mock-data/dashboard-stats";
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   ResponsiveContainer,
+  AreaChart,
+  Area,
   BarChart,
   Bar,
   XAxis,
@@ -12,50 +13,238 @@ import {
   Tooltip,
   CartesianGrid,
 } from "recharts";
+import { BarChart3, TrendingUp } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-export function ChartPanel() {
+const RANGE_DESCRIPTIONS = {
+  today: "Intraday velocity across 3-hour intervals today",
+  "7d": "Daily lead ingestion, touches, and qualification over the last 7 days",
+  "30d": "Daily pipeline intake and outreach over the last 30 days",
+  "90d": "Weekly roll-up across the last 90 days",
+};
+
+function CustomVelocityTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
   return (
-    <Card className="p-5 bg-card border border-border shadow-none rounded-md">
-      <div className="flex items-center justify-between pb-3 mb-3 border-b border-border">
+    <div className="rounded-lg border border-border bg-popover px-3 py-2 shadow-overlay text-xs space-y-1">
+      <div className="font-semibold text-foreground border-b border-border/60 pb-1">
+        {label}
+      </div>
+      {payload.map((entry) => (
+        <div
+          key={entry.dataKey}
+          className="flex items-center justify-between gap-4 tabular-nums"
+        >
+          <span className="flex items-center gap-1.5 text-muted-foreground">
+            <span
+              className="h-2 w-2 rounded-full shrink-0"
+              style={{ backgroundColor: entry.color }}
+            />
+            {entry.name}
+          </span>
+          <span className="font-mono font-semibold text-foreground">
+            {entry.value}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ChartPanel({ series = [], range = "7d", loading = false }) {
+  const [mode, setMode] = useState("leads");
+
+  const hasData = useMemo(
+    () =>
+      Array.isArray(series) &&
+      series.some(
+        (p) =>
+          p.leads > 0 ||
+          p.worked > 0 ||
+          p.qualified > 0 ||
+          p.calls > 0 ||
+          p.connectedCalls > 0 ||
+          p.waSent > 0
+      ),
+    [series]
+  );
+
+  return (
+    <Card className="p-5 bg-card border border-border shadow-none rounded-xl flex flex-col justify-between h-full">
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-3 mb-4 border-b border-border">
         <div>
-          <h3 className="font-heading font-extrabold text-sm text-foreground">
-            7-Day Inbound Lead Volume
-          </h3>
+          <h2 className="text-sm font-semibold text-foreground tracking-tight">
+            {mode === "leads"
+              ? "Lead Intake & Qualification Velocity"
+              : "Omnichannel Outreach & Connect Activity"}
+          </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Daily lead ingestion velocity across all active routing queues
+            {RANGE_DESCRIPTIONS[range] || RANGE_DESCRIPTIONS["7d"]}
           </p>
         </div>
-        <div className="flex items-center gap-3 text-xs">
-          <span className="flex items-center gap-1.5 text-muted-foreground">
-            <span className="h-2.5 w-2.5 rounded-sm bg-primary" />
-            Total Ingested
-          </span>
-          <span className="flex items-center gap-1.5 text-muted-foreground">
-            <span className="h-2.5 w-2.5 rounded-sm bg-success" />
-            Qualified
-          </span>
+
+        <div className="inline-flex items-center rounded-lg border border-border bg-background p-0.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setMode("leads")}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium transition-colors",
+              mode === "leads"
+                ? "bg-card text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <TrendingUp className="h-3.5 w-3.5" />
+            Leads
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("outreach")}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium transition-colors",
+              mode === "outreach"
+                ? "bg-card text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            Calls &amp; WhatsApp
+          </button>
         </div>
       </div>
 
-      <div className="h-64 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={LEAD_VOLUME_TREND_7D} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-            <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} />
-            <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: "hsl(var(--card))",
-                borderColor: "hsl(var(--border))",
-                borderRadius: "6px",
-                fontSize: "12px",
-              }}
-            />
-            <Bar dataKey="leads" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-            <Bar dataKey="qualified" fill="hsl(var(--success))" radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
+      <div className="flex flex-wrap items-center gap-4 text-xs mb-3">
+        {mode === "leads" ? (
+          <>
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <span className="h-2.5 w-2.5 rounded-sm bg-primary" />
+              New Leads
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <span className="h-2.5 w-2.5 rounded-sm bg-info" />
+              Worked
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <span className="h-2.5 w-2.5 rounded-sm bg-success" />
+              Qualified+
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <span className="h-2.5 w-2.5 rounded-sm bg-primary" />
+              Total Calls
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <span className="h-2.5 w-2.5 rounded-sm bg-success" />
+              Connected Calls
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <span className="h-2.5 w-2.5 rounded-sm bg-info" />
+              WhatsApp Sent
+            </span>
+          </>
+        )}
       </div>
+
+      {loading && series.length === 0 ? (
+        <div className="h-64 w-full rounded-lg bg-muted/40 animate-pulse" />
+      ) : !hasData ? (
+        <div className="h-64 w-full rounded-lg border border-dashed border-border bg-background/50 flex flex-col items-center justify-center text-center px-4 gap-2">
+          <p className="text-xs font-medium text-foreground">
+            No {mode === "leads" ? "lead intake" : "call or WhatsApp"} activity recorded in this period
+          </p>
+          <p className="text-[11px] text-muted-foreground max-w-sm">
+            Try switching to a wider timeframe or start working leads from your active queue.
+          </p>
+          <Button size="sm" variant="outline" asChild className="h-7 text-xs mt-1">
+            <Link href="/leads/active">Open Active Leads</Link>
+          </Button>
+        </div>
+      ) : (
+        <div className="h-64 w-full min-w-0">
+          <ResponsiveContainer width="100%" height="100%">
+            {mode === "leads" ? (
+              <AreaChart data={series} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="dashLeadsFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="hsl(var(--chart-1))" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="hsl(var(--chart-1))" stopOpacity={0.0} />
+                  </linearGradient>
+                  <linearGradient id="dashQualifiedFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="hsl(var(--chart-4))" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="hsl(var(--chart-4))" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  stroke="hsl(var(--muted-foreground))"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <YAxis
+                  stroke="hsl(var(--muted-foreground))"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
+                  allowDecimals={false}
+                />
+                <Tooltip content={<CustomVelocityTooltip />} />
+                <Area
+                  type="monotone"
+                  dataKey="leads"
+                  name="New Leads"
+                  stroke="hsl(var(--chart-1))"
+                  strokeWidth={2}
+                  fill="url(#dashLeadsFill)"
+                />
+                <Area
+                  type="monotone"
+                  dataKey="worked"
+                  name="Worked"
+                  stroke="hsl(var(--chart-3))"
+                  strokeWidth={2}
+                  fillOpacity={0}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="qualified"
+                  name="Qualified+"
+                  stroke="hsl(var(--chart-4))"
+                  strokeWidth={2}
+                  fill="url(#dashQualifiedFill)"
+                />
+              </AreaChart>
+            ) : (
+              <BarChart data={series} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  stroke="hsl(var(--muted-foreground))"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <YAxis
+                  stroke="hsl(var(--muted-foreground))"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
+                  allowDecimals={false}
+                />
+                <Tooltip content={<CustomVelocityTooltip />} />
+                <Bar dataKey="calls" name="Total Calls" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="connectedCalls" name="Connected" fill="hsl(var(--chart-4))" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="waSent" name="WhatsApp Sent" fill="hsl(var(--chart-3))" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            )}
+          </ResponsiveContainer>
+        </div>
+      )}
     </Card>
   );
 }

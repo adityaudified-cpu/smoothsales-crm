@@ -4,23 +4,48 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { Settings, Palette, Globe, SlidersHorizontal } from "lucide-react";
+import { Settings, Palette, Globe, SlidersHorizontal, UsersRound } from "lucide-react";
+import { useAuth } from "@/lib/auth/auth-context";
+import { hasAnyPermission, hasPermission } from "@/lib/auth/permissions";
 
 export function SettingsNav() {
   const pathname = usePathname();
+  const { user } = useAuth();
+
+  const canGeneralSettings = hasPermission(user, "SETTINGS_VIEW");
+  const canTeamsAndPermissions = hasAnyPermission(user, [
+    "USERS_VIEW",
+    "TEAMS_VIEW",
+    "ROLES_VIEW",
+    "AUDIT_VIEW",
+  ]);
 
   const tabs = [
-    { name: "General", href: "/settings", icon: Settings },
-    { name: "Branding & Theme", href: "/settings/branding", icon: Palette },
-    { name: "Custom Fields", href: "/settings/custom-fields", icon: SlidersHorizontal },
-    { name: "Custom Domain", href: "/settings/domain", icon: Globe },
+    ...(canGeneralSettings
+      ? [{ name: "General", href: "/settings", icon: Settings }]
+      : []),
+    ...(canTeamsAndPermissions
+      ? [{ name: "Teams & Permissions", href: "/settings/access", icon: UsersRound }]
+      : []),
+    ...(canGeneralSettings
+      ? [
+          { name: "Branding & Theme", href: "/settings/branding", icon: Palette },
+          { name: "Custom Fields", href: "/settings/custom-fields", icon: SlidersHorizontal },
+          { name: "Custom Domain", href: "/settings/domain", icon: Globe },
+        ]
+      : []),
   ];
 
   return (
     <div className="flex items-center gap-1 border-b border-border pb-1 overflow-x-auto">
       {tabs.map((tab) => {
         const Icon = tab.icon;
-        const isActive = pathname === tab.href;
+        const isActive =
+          pathname === tab.href ||
+          (tab.href === "/settings/access" &&
+            (pathname?.startsWith("/settings/access") ||
+              pathname === "/teams" ||
+              pathname === "/permissions"));
 
         return (
           <Link

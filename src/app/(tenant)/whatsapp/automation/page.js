@@ -909,7 +909,7 @@ export default function WhatsAppAutomationPage() {
             {form.trigger === "webhook" && (
               <div className="p-3 rounded-xl bg-orange-500/5 border border-orange-500/20 text-[11px] space-y-1">
                 <p className="font-semibold text-orange-700 dark:text-orange-400 flex items-center gap-1.5"><Webhook className="h-3 w-3" />Webhook URL (generated after save)</p>
-                <p className="font-mono text-muted-foreground break-all text-[10px]">https://api.smoothsales.in/webhooks/wa/flow/{"{id}"}</p>
+                <p className="font-mono text-muted-foreground break-all text-[10px]">{`${(process.env.NEXT_PUBLIC_PUBLIC_API_URL || "https://api.udified.com").replace(/\/$/, "")}/webhooks/wa/flow/`}{"{id}"}</p>
               </div>
             )}
           </div>

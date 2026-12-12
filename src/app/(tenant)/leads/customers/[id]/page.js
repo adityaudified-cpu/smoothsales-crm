@@ -345,6 +345,44 @@ export default function CustomerDetailPage() {
               </div>
             ))}
           </Card>
+
+          {(customer.sourcePlatform || customer.sourceDetail || customer.utmSource || customer.utmCampaign || customer.gclid || customer.fbc || customer.landingPage || customer.formName || customer.customFieldsJson) && (
+            <Card className="p-3 bg-card border border-border/70 rounded-xl space-y-1.5 shadow-2xs text-[11.5px]">
+              <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 mb-1">
+                <Globe className="h-3 w-3 text-primary" /><span>Attribution &amp; Form</span>
+              </h3>
+              {[
+                { label: "Platform", value: customer.sourcePlatform },
+                { label: "Source Detail", value: customer.sourceDetail },
+                { label: "Form", value: customer.formName },
+                { label: "Campaign", value: customer.campaignName || customer.utmCampaign },
+                { label: "UTM Source", value: customer.utmSource },
+                { label: "UTM Medium", value: customer.utmMedium },
+                { label: "UTM Term", value: customer.utmTerm },
+                { label: "UTM Content", value: customer.utmContent },
+                { label: "GCLID", value: customer.gclid },
+                { label: "FBC", value: customer.fbc },
+                { label: "Landing Page", value: customer.landingPage },
+              ].filter((r) => Boolean(r.value)).map((row) => (
+                <div key={row.label} className="flex justify-between gap-2 py-1 border-b border-border/40 last:border-0">
+                  <span className="text-muted-foreground shrink-0">{row.label}:</span>
+                  <span className="font-semibold text-foreground text-right break-all font-mono text-[10.5px]">{row.value}</span>
+                </div>
+              ))}
+              {(() => {
+                let parsed = {};
+                try { if (customer.customFieldsJson) parsed = JSON.parse(customer.customFieldsJson); } catch {}
+                const entries = Object.entries(parsed || {});
+                if (!entries.length) return null;
+                return entries.map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-2 py-1 border-b border-border/40 last:border-0">
+                    <span className="text-muted-foreground shrink-0">{k}:</span>
+                    <span className="font-semibold text-foreground text-right break-words">{String(v ?? "")}</span>
+                  </div>
+                ));
+              })()}
+            </Card>
+          )}
         </div>
 
         {/* RIGHT: Timeline + Note Composer */}

@@ -81,6 +81,8 @@ import {
   ShieldCheck,
   ShieldAlert,
   SearchX,
+  Repeat,
+  ListChecks,
 } from "lucide-react";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -102,6 +104,17 @@ import { LeadFormDialog } from "@/components/leads/lead-form-dialog";
 import { PermissionGate } from "@/components/auth/permission-gate";
 import { isApiMode } from "@/lib/api/client";
 import { customersApi, callsApi, remindersApi } from "@/lib/api/customers";
+import { followupsApi } from "@/lib/api/followups";
+import { usersApi } from "@/lib/api/users";
+import { subscribeCrmQueue } from "@/lib/realtime/crm-socket";
+import { FollowupFormDialog } from "@/components/followups/followup-form-dialog";
+import { FollowupDetailDrawer } from "@/components/followups/followup-detail-drawer";
+import { SnoozeMenu } from "@/components/followups/snooze-menu";
+import {
+  PRIORITY_META,
+  TYPE_META,
+  extractApiError,
+} from "@/components/followups/followup-constants";
 import { DISPOSITION_TO_API } from "@/lib/api/mappers";
 import { decodeLeadId, encodeLeadId } from "@/lib/lead-id-codec";
 import { LeadAttributionsModal, OccurrenceCountBadge } from "@/components/leads/LeadAttributionsModal";
@@ -239,13 +252,57 @@ function AudioClip({ doc, duration }) {
 
 // ─── InfoRow helper ───────────────────────────────────────────────────────────
 
-function InfoRow({ label, value }) {
+function InfoRow({ label, value, mono = false, href = null }) {
+  const strVal = value == null || value === "" ? "" : String(value);
   return (
     <div className="flex items-start justify-between gap-3 py-1.5 border-b border-border/40 last:border-0">
-      <span className="text-xs text-muted-foreground shrink-0">{label}</span>
-      <span className="text-xs font-medium text-foreground text-right">{value || "—"}</span>
+      <span className="text-xs text-muted-foreground shrink-0 pt-0.5">{label}</span>
+      {href && /^https?:\/\//i.test(href) ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={strVal}
+          className={cn(
+            "text-xs font-medium text-primary hover:underline text-right break-all min-w-0 max-w-[210px]",
+            mono && "font-mono text-[11px]"
+          )}
+        >
+          {strVal}
+        </a>
+      ) : (
+        <span
+          title={strVal || undefined}
+          className={cn(
+            "text-xs font-medium text-foreground text-right break-all min-w-0 max-w-[210px]",
+            mono && "font-mono text-[11px]"
+          )}
+        >
+          {strVal || "—"}
+        </span>
+      )}
     </div>
   );
+}
+
+const PLATFORM_LABELS = {
+  WORDPRESS: "WordPress",
+  WIX: "Wix",
+  SHOPIFY: "Shopify",
+  WEBSITE: "Website",
+  CUSTOM: "Website",
+  META: "Meta Ads",
+  META_AD: "Meta Lead Ads",
+  GOOGLE_AD: "Google Ads",
+  GOOGLE_ADS: "Google Ads",
+  GOOGLE_FORMS: "Google Forms",
+  JOTFORM: "Jotform",
+};
+
+function formatPlatformLabel(raw) {
+  if (!raw) return "";
+  const upper = String(raw).trim().toUpperCase();
+  return PLATFORM_LABELS[upper] || raw;
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
@@ -320,6 +377,54 @@ export default function LeadDetailPage() {
   const [templateId, setTemplateId] = useState(WHATSAPP_TEMPLATES[0]?.id || "");
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDue, setTaskDue] = useState("");
+  const [leadFollowups, setLeadFollowups] = useState([]);
+  const [assignableUsers, setAssignableUsers] = useState([]);
+  const [followupFormOpen, setFollowupFormOpen] = useState(false);
+  const [editingFollowup, setEditingFollowup] = useState(null);
+  const [followupDetailId, setFollowupDetailId] = useState(null);
+  const [followupDetailOpen, setFollowupDetailOpen] = useState(false);
+
+  const isRealBackendLead = Boolean(
+    isApiMode() &&
+      lead?.id &&
+      !String(lead.id).startsWith("lead_") &&
+      !String(lead.id).startsWith("manual_")
+  );
+
+  const loadLeadFollowups = useCallback(async () => {
+    if (!isRealBackendLead) return;
+    try {
+      const data = await followupsApi.list({
+        customerId: lead.id,
+        bucket: "all",
+        scope: "team",
+        size: 25,
+      });
+      const items = data?.items || [];
+      setLeadFollowups(items);
+      const earliestDue = items[0]?.dueAt || null;
+      if (earliestDue !== (lead?.next_followup || null)) {
+        batchUpdateLeads([lead.id], { next_followup: earliestDue });
+      }
+    } catch {
+      // Keep UI responsive if offline or sandbox lead
+    }
+  }, [isRealBackendLead, lead?.id, lead?.next_followup, batchUpdateLeads]);
+
+  useEffect(() => {
+    loadLeadFollowups();
+    if (!isRealBackendLead) return;
+    usersApi
+      .assignable()
+      .then((res) => setAssignableUsers(Array.isArray(res) ? res : res?.content || []))
+      .catch(() => {});
+    const u1 = subscribeCrmQueue("/user/queue/reminders", loadLeadFollowups);
+    const u2 = subscribeCrmQueue("/user/queue/disposition", loadLeadFollowups);
+    return () => {
+      u1();
+      u2();
+    };
+  }, [isRealBackendLead, loadLeadFollowups]);
   const [customFollowup, setCustomFollowup] = useState("");
   const [timelineFilter, setTimelineFilter] = useState("all");
   const [leadDocs, setLeadDocs] = useState([]);
@@ -575,7 +680,7 @@ export default function LeadDetailPage() {
     window.requestAnimationFrame(() => document.getElementById("lead-composer")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }, []);
 
-  const handleSaveCallLog = useCallback((goNext = false) => {
+  const handleSaveCallLog = useCallback(async (goNext = false) => {
     const disp = DISPOSITIONS.find((d) => d.id === dispositionId);
     if (!disp) return toast.error("Pick a call outcome");
     if (disp.connected && !disp.closesAs && !callNotes.trim()) return toast.error("Add a note about the conversation");
@@ -602,6 +707,35 @@ export default function LeadDetailPage() {
     else if (disp.connected && lifecycle === "New lead") patch.lead_stage = "Contacted";
     const dealCreated = createDeal && disp.id === "interested";
     if (dealCreated) Object.assign(patch, { lead_stage: "Qualified", became_opportunity: now, deal_stage: { stage: "Qualified", progress: 1 } });
+
+    if (isRealBackendLead) {
+      try {
+        const savedCall = await callsApi.logPersonal({
+          customerId: lead.id,
+          durationSeconds: 0,
+          callType: "OUTBOUND",
+          notes: callNotes.trim() || disp.label,
+        });
+        if (savedCall?.id) {
+          await callsApi.logOutcome({
+            callId: savedCall.id,
+            customerId: lead.id,
+            connected: Boolean(disp.connected),
+            outcome: DISPOSITION_TO_API[dispositionId] || "INTERESTED",
+            outcomeLabel: disp.label,
+            notes: callNotes.trim() || null,
+            followUpAt: disp.closesAs || !cbDate ? null : cbDate.toISOString(),
+            createReminder: !disp.closesAs && Boolean(cbDate),
+            createDeal: dealCreated,
+          });
+        }
+        await loadLeadFollowups();
+      } catch (err) {
+        toast.error(extractApiError(err, "Failed to save call disposition to server"));
+        return;
+      }
+    }
+
     batchUpdateLeads([lead.id], patch);
     addEvent({
       type: "call",
@@ -609,60 +743,110 @@ export default function LeadDetailPage() {
       transcript: callNotes.trim(),
       snippet: [cbDate && `Callback ${format(cbDate, "EEE dd MMM, hh:mm a")}`, nextAction.trim() && `Next: ${nextAction.trim()}`, dealCreated && "Deal created"].filter(Boolean).join(" · "),
     });
-    if (isApiMode() && lead?.id && !String(lead.id).startsWith("lead_") && !String(lead.id).startsWith("manual_")) {
-      callsApi.logPersonal({ customerId: lead.id, durationSeconds: 0, callType: "OUTBOUND", notes: callNotes.trim() || disp.label })
-        .then((saved) => {
-          if (saved?.id) callsApi.disposition({ callId: saved.id, outcome: DISPOSITION_TO_API[dispositionId] || "INTERESTED", stageUpdate: patch.lead_stage ? patch.lead_stage.toUpperCase().replace(/ /g, "_") : null, notes: callNotes.trim(), followUpDate: cbDate ? cbDate.toISOString().slice(0, 10) : null }).catch(() => {});
-        }).catch(() => {});
-    }
     setCallNotes(""); setCallbackAt(""); setNextAction(""); setCreateDeal(false);
-    toast.success(`Logged: ${disp.label}`, { description: dealCreated ? "Moved to Opportunity" : cbDate ? `Follow-up ${format(cbDate, "EEE hh:mm a")}` : undefined });
+    toast.success(`Logged: ${disp.label}`, { description: dealCreated ? "Moved to Opportunity" : cbDate && !disp.closesAs ? `Follow-up ${format(cbDate, "EEE hh:mm a")}` : undefined });
     if (goNext && nextLeadId) router.push(`/leads/active/${nextLeadId}`);
-  }, [dispositionId, callNotes, callbackAt, nextAction, createDeal, lead, ownerName, lifecycle, batchUpdateLeads, addEvent, nextLeadId, router]);
+  }, [dispositionId, callNotes, callbackAt, nextAction, createDeal, lead, ownerName, lifecycle, isRealBackendLead, loadLeadFollowups, batchUpdateLeads, addEvent, nextLeadId, router]);
 
-  const handleSaveVisit = useCallback(() => {
+  const handleSaveVisit = useCallback(async () => {
     if (!visitNotes.trim()) return toast.error("Add visit notes");
     const when = visitAt ? new Date(visitAt) : new Date();
     if (Number.isNaN(when.getTime())) return toast.error("Pick a valid visit time");
+    if (isRealBackendLead) {
+      try {
+        await followupsApi.create({
+          customerId: lead.id,
+          title: `${visitType} · ${visitOutcome}`,
+          notes: visitNotes.trim(),
+          dueAt: when.toISOString(),
+          type: "SITE_VISIT",
+        });
+        await loadLeadFollowups();
+      } catch (err) {
+        toast.error(extractApiError(err, "Failed to save site visit follow-up"));
+        return;
+      }
+    }
     batchUpdateLeads([lead.id], { last_visit: when.toISOString(), last_visit_outcome: visitOutcome, last_visit_nature: visitType, last_visit_by: ownerName, last_user_remark: visitNotes.trim(), last_worked: new Date().toISOString(), awaiting_first_touch: "NO" });
     addEvent({ type: "visit", title: `Visit · ${visitType} · ${visitOutcome}`, snippet: visitNotes.trim(), at: when.toISOString() });
-    if (isApiMode() && lead?.id && !String(lead.id).startsWith("lead_") && !String(lead.id).startsWith("manual_")) {
-      remindersApi.create({ customerId: lead.id, title: `${visitType} · ${visitOutcome}`, notes: visitNotes.trim(), dueAt: when.toISOString(), type: "SITE_VISIT" }).catch(() => {});
-    }
     setVisitNotes(""); setVisitAt("");
     toast.success("Visit logged");
-  }, [visitNotes, visitAt, visitOutcome, visitType, ownerName, lead, batchUpdateLeads, addEvent]);
+  }, [visitNotes, visitAt, visitOutcome, visitType, ownerName, lead, isRealBackendLead, loadLeadFollowups, batchUpdateLeads, addEvent]);
 
-  const setFollowup = useCallback((targetDate, label) => {
+  const setFollowup = useCallback(async (targetDate, label) => {
     if (!targetDate || Number.isNaN(targetDate.getTime())) return toast.error("Pick a valid date");
     if (targetDate < new Date()) return toast.error("Follow-up must be in the future");
-    batchUpdateLeads([lead.id], { next_followup: targetDate.toISOString(), last_worked: new Date().toISOString() });
-    addEvent({ type: "task", title: `Follow-up · ${label}`, snippet: format(targetDate, "dd MMM yyyy, hh:mm a") });
-    if (isApiMode() && lead?.id && !String(lead.id).startsWith("lead_") && !String(lead.id).startsWith("manual_")) {
-      remindersApi.create({ customerId: lead.id, title: `Follow-up · ${label}`, notes: `Scheduled: ${format(targetDate, "dd MMM yyyy, hh:mm a")}`, dueAt: targetDate.toISOString(), type: "FOLLOW_UP" }).catch(() => {});
+    if (isRealBackendLead) {
+      try {
+        await followupsApi.create({
+          customerId: lead.id,
+          title: `Follow-up · ${label}`,
+          notes: `Scheduled: ${format(targetDate, "dd MMM yyyy, hh:mm a")}`,
+          dueAt: targetDate.toISOString(),
+          type: "FOLLOW_UP",
+        });
+        await loadLeadFollowups();
+      } catch (err) {
+        toast.error(extractApiError(err, "Could not schedule follow-up"));
+        return;
+      }
+    } else {
+      batchUpdateLeads([lead.id], { next_followup: targetDate.toISOString(), last_worked: new Date().toISOString() });
     }
+    addEvent({ type: "task", title: `Follow-up · ${label}`, snippet: format(targetDate, "dd MMM yyyy, hh:mm a") });
     toast.success(`Follow-up set for ${format(targetDate, "EEE dd MMM, hh:mm a")}`);
-  }, [lead, batchUpdateLeads, addEvent]);
+  }, [lead, isRealBackendLead, loadLeadFollowups, batchUpdateLeads, addEvent]);
 
-  const handleCreateTask = useCallback(() => {
+  const handleCreateTask = useCallback(async () => {
     const title = taskTitle.trim();
     if (!title) return toast.error("Give the task a title");
     const due = taskDue ? new Date(taskDue) : null;
+    if (isRealBackendLead) {
+      try {
+        await followupsApi.create({
+          customerId: lead.id,
+          title,
+          notes: title,
+          dueAt: due ? due.toISOString() : new Date(Date.now() + 86400000).toISOString(),
+          type: "FOLLOW_UP",
+        });
+        await loadLeadFollowups();
+      } catch (err) {
+        toast.error(extractApiError(err, "Could not create task"));
+        return;
+      }
+    }
     batchUpdateLeads([lead.id], { next_open_task: title, ...(due && due > new Date() ? { next_followup: due.toISOString() } : {}) });
     addEvent({ type: "task", title: "Task created", snippet: due ? `${title} · due ${format(due, "dd MMM, hh:mm a")}` : title });
-    if (isApiMode() && lead?.id && !String(lead.id).startsWith("lead_") && !String(lead.id).startsWith("manual_")) {
-      remindersApi.create({ customerId: lead.id, title, notes: title, dueAt: due ? due.toISOString() : new Date(Date.now() + 86400000).toISOString(), type: "FOLLOW_UP" }).catch(() => {});
-    }
     setTaskTitle(""); setTaskDue("");
     toast.success("Task created");
-  }, [taskTitle, taskDue, lead, batchUpdateLeads, addEvent]);
+  }, [taskTitle, taskDue, lead, isRealBackendLead, loadLeadFollowups, batchUpdateLeads, addEvent]);
 
-  const handleCompleteTask = useCallback(() => {
-    if (!lead.next_open_task) return;
-    batchUpdateLeads([lead.id], { last_closed_task: lead.next_open_task, next_open_task: null, last_updated: new Date().toISOString() });
-    addEvent({ type: "task", title: "Task completed", snippet: lead.next_open_task });
+  const handleCompleteTask = useCallback(async () => {
+    const matching = leadFollowups.find(
+      (f) => f.title === lead.next_open_task || f.type === "FOLLOW_UP" || f.type === "OTHER"
+    );
+    if (isRealBackendLead && matching?.id) {
+      if (Number(matching.checklistTotal || 0) > Number(matching.checklistCompleted || 0)) {
+        setFollowupDetailId(matching.id);
+        setFollowupDetailOpen(true);
+        toast.info("Open checklist items remaining — review in drawer");
+        return;
+      }
+      try {
+        await followupsApi.complete(matching.id, { force: false });
+        await loadLeadFollowups();
+      } catch (err) {
+        toast.error(extractApiError(err, "Failed to complete task"));
+        return;
+      }
+    }
+    if (lead.next_open_task) {
+      batchUpdateLeads([lead.id], { last_closed_task: lead.next_open_task, next_open_task: null, last_updated: new Date().toISOString() });
+      addEvent({ type: "task", title: "Task completed", snippet: lead.next_open_task });
+    }
     toast.success("Task marked done");
-  }, [lead, batchUpdateLeads, addEvent]);
+  }, [lead, leadFollowups, isRealBackendLead, loadLeadFollowups, batchUpdateLeads, addEvent]);
 
   const handleGenerateQuotation = useCallback(() => {
     const popup = window.open("", "_blank", "width=820,height=960");
@@ -982,64 +1166,92 @@ export default function LeadDetailPage() {
 
           {/* Attribution & Marketing Touchpoints */}
           <Card className="border-border shadow-sm">
-            <CardHeader className="px-4 py-3 pb-2 flex flex-row items-center justify-between">
+            <CardHeader className="px-4 py-3 pb-2 flex flex-row items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
                 <Globe className="h-3.5 w-3.5 text-primary" />Attribution &amp; Source
               </h3>
-              {(lead?.occurrenceCount > 1 || lead?.occurrence_count > 1) && (
-                <OccurrenceCountBadge
-                  count={lead.occurrenceCount || lead.occurrence_count}
-                  customerId={lead.id}
-                  leadName={leadName}
-                />
-              )}
+              <div className="flex items-center gap-1.5">
+                {(lead?.source_platform || lead?.sourcePlatform) && (
+                  <Badge variant="outline" className="text-[10px] font-semibold px-1.5 py-0 h-5 bg-primary/5 text-primary border-primary/25">
+                    {formatPlatformLabel(lead.source_platform || lead.sourcePlatform)}
+                  </Badge>
+                )}
+                {(lead?.occurrenceCount > 1 || lead?.occurrence_count > 1) && (
+                  <OccurrenceCountBadge
+                    count={lead.occurrenceCount || lead.occurrence_count}
+                    customerId={lead.id}
+                    leadName={leadName}
+                  />
+                )}
+              </div>
             </CardHeader>
             <CardContent className="px-4 pb-4 space-y-1">
               <InfoRow label="Source Channel" value={leadSource} />
-              {(lead?.campaignName || lead?.campaign_name || lead?.utm_campaign || lead?.source_level_2) && (
-                <InfoRow label="Campaign" value={lead?.campaignName || lead?.campaign_name || lead?.utm_campaign || lead?.source_level_2} />
+              {(lead?.source_detail || lead?.sourceDetail) && (
+                <InfoRow label="Site / Source" value={lead.source_detail || lead.sourceDetail} />
+              )}
+              {(lead?.website_domain) && (
+                <InfoRow label="Domain" value={lead.website_domain} mono />
+              )}
+              {(lead?.campaignName || lead?.campaign_name || lead?.utm_campaign) && (
+                <InfoRow label="Campaign" value={lead?.campaignName || lead?.campaign_name || lead?.utm_campaign} />
               )}
               {(lead?.formName || lead?.form_name) && (
                 <InfoRow label="Form Name" value={lead?.formName || lead?.form_name} />
               )}
               {(lead?.pageName || lead?.page_name) && (
-                <InfoRow label="Meta Page" value={lead?.pageName || lead?.page_name} />
+                <InfoRow label="Page" value={lead?.pageName || lead?.page_name} />
               )}
-              {lead?.utm_source && (
-                <InfoRow label="UTM Source" value={lead.utm_source} mono />
+
+              {(lead?.utm_source || lead?.utm_medium || lead?.utm_campaign || lead?.utm_term || lead?.utm_content) && (
+                <div className="pt-2 pb-1 space-y-1.5 border-t border-border/50 mt-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">UTM Parameters</p>
+                  <div className="flex flex-wrap gap-1.5 pb-1">
+                    {lead?.utm_source && (
+                      <Badge variant="secondary" className="text-[10px] font-mono px-1.5 py-0.5 font-normal">
+                        src: {lead.utm_source}
+                      </Badge>
+                    )}
+                    {lead?.utm_medium && (
+                      <Badge variant="secondary" className="text-[10px] font-mono px-1.5 py-0.5 font-normal">
+                        med: {lead.utm_medium}
+                      </Badge>
+                    )}
+                    {lead?.utm_campaign && (
+                      <Badge variant="secondary" className="text-[10px] font-mono px-1.5 py-0.5 font-normal">
+                        cmp: {lead.utm_campaign}
+                      </Badge>
+                    )}
+                  </div>
+                  {lead?.utm_source && <InfoRow label="UTM Source" value={lead.utm_source} mono />}
+                  {lead?.utm_medium && <InfoRow label="UTM Medium" value={lead.utm_medium} mono />}
+                  {lead?.utm_campaign && <InfoRow label="UTM Campaign" value={lead.utm_campaign} mono />}
+                  {lead?.utm_term && <InfoRow label="UTM Term" value={lead.utm_term} mono />}
+                  {lead?.utm_content && <InfoRow label="UTM Content" value={lead.utm_content} mono />}
+                </div>
               )}
-              {lead?.utm_medium && (
-                <InfoRow label="UTM Medium" value={lead.utm_medium} mono />
+
+              {(lead?.source_campaign_id || lead?.sourceCampaignId) && (
+                <InfoRow label="Ad Campaign ID" value={String(lead.source_campaign_id || lead.sourceCampaignId)} mono />
               )}
-              {lead?.utm_campaign && (
-                <InfoRow label="UTM Campaign" value={lead.utm_campaign} mono />
+              {(lead?.source_form_id || lead?.sourceFormId) && (
+                <InfoRow label="Ad Form ID" value={String(lead.source_form_id || lead.sourceFormId)} mono />
               )}
-              {lead?.utm_term && (
-                <InfoRow label="UTM Term" value={lead.utm_term} mono />
-              )}
-              {lead?.utm_content && (
-                <InfoRow label="UTM Content" value={lead.utm_content} mono />
-              )}
-              {(lead?.sourceCampaignId || lead?.source_campaign_id) && (
-                <InfoRow label="Google Campaign ID" value={String(lead.sourceCampaignId || lead.source_campaign_id)} mono />
-              )}
-              {(lead?.sourceFormId || lead?.source_form_id) && (
-                <InfoRow label="Google Form ID" value={String(lead.sourceFormId || lead.source_form_id)} mono />
-              )}
-              {lead?.gclid && (
-                <InfoRow label="Google Click ID (GCLID)" value={lead.gclid} mono />
-              )}
-              {lead?.fbc && (
-                <InfoRow label="Meta Click ID (FBC)" value={lead.fbc} mono />
-              )}
-              {(lead?.landing_page || lead?.submitted_url || lead?.website_domain) && (
-                <InfoRow label="Landing Page" value={lead?.landing_page || lead?.submitted_url || lead?.website_domain} mono />
+              {lead?.gclid && <InfoRow label="GCLID" value={lead.gclid} mono />}
+              {lead?.gbraid && <InfoRow label="GBRAID" value={lead.gbraid} mono />}
+              {lead?.wbraid && <InfoRow label="WBRAID" value={lead.wbraid} mono />}
+              {lead?.fbc && <InfoRow label="Meta FBC" value={lead.fbc} mono />}
+              {lead?.fbp && <InfoRow label="Meta FBP" value={lead.fbp} mono />}
+              {(lead?.landing_page || lead?.submitted_url) && (
+                <InfoRow
+                  label="Landing Page"
+                  value={lead.landing_page || lead.submitted_url}
+                  href={lead.landing_page || lead.submitted_url}
+                  mono
+                />
               )}
               {lead?.referrer && (
-                <InfoRow label="Referrer" value={lead.referrer} mono />
-              )}
-              {lead?.source_level_3 && (
-                <InfoRow label="Segment" value={lead.source_level_3} />
+                <InfoRow label="Referrer" value={lead.referrer} href={lead.referrer} mono />
               )}
               <div className="pt-2">
                 <Button
@@ -1054,6 +1266,34 @@ export default function LeadDetailPage() {
               </div>
             </CardContent>
           </Card>
+
+          {/* Submitted Form Fields & Enquiry Details */}
+          {(Object.keys(lead?.custom_fields || {}).length > 0 || lead?.last_user_remark) && (
+            <Card className="border-border shadow-sm">
+              <CardHeader className="px-4 py-3 pb-2">
+                <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                  <FileText className="h-3.5 w-3.5 text-primary" />Submitted Form Data
+                </h3>
+              </CardHeader>
+              <CardContent className="px-4 pb-4 space-y-1">
+                {Object.entries(lead?.custom_fields || {}).map(([fieldKey, fieldVal]) => (
+                  <InfoRow
+                    key={fieldKey}
+                    label={fieldKey.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
+                    value={typeof fieldVal === "object" ? JSON.stringify(fieldVal) : String(fieldVal ?? "")}
+                  />
+                ))}
+                {lead?.last_user_remark && (
+                  <div className="pt-1.5">
+                    <span className="text-[11px] text-muted-foreground block mb-1">Enquiry / Message</span>
+                    <p className="text-xs text-foreground bg-muted/40 border border-border/60 rounded-md p-2 whitespace-pre-wrap break-words">
+                      {lead.last_user_remark}
+                    </p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           {/* Consent */}
           <Card className="border-border shadow-sm">
@@ -1393,15 +1633,28 @@ export default function LeadDetailPage() {
           {/* Follow-up SLA */}
           <Card className="border-border shadow-sm">
             <CardHeader className="px-4 py-3 pb-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5 text-primary" />Follow-up SLA
                 </h3>
-                {nextFollowupDate && (
-                  <Badge variant="outline" className={cn("text-[9px] font-bold", isOverdue ? "border-rose-500/30 text-rose-600 bg-rose-500/10" : "border-amber-500/30 text-amber-600 bg-amber-500/10")}>
-                    {isOverdue ? "OVERDUE" : "SCHEDULED"}
-                  </Badge>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {nextFollowupDate && (
+                    <Badge variant="outline" className={cn("text-[9px] font-bold", isOverdue ? "border-rose-500/30 text-rose-600 bg-rose-500/10" : "border-amber-500/30 text-amber-600 bg-amber-500/10")}>
+                      {isOverdue ? "OVERDUE" : "SCHEDULED"}
+                    </Badge>
+                  )}
+                  {isRealBackendLead && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => { setEditingFollowup(null); setFollowupFormOpen(true); }}
+                      className="h-6 px-2 text-[10px] gap-1"
+                    >
+                      <Plus className="h-3 w-3" />Advanced
+                    </Button>
+                  )}
+                </div>
               </div>
             </CardHeader>
             <CardContent className="px-4 pb-4 space-y-2.5">
@@ -1440,17 +1693,122 @@ export default function LeadDetailPage() {
               {nextFollowupDate && (
                 <div className="flex items-center justify-between p-2.5 rounded-lg bg-muted/40 border border-border/60">
                   <div>
-                    <p className="text-[9.5px] text-muted-foreground">Scheduled</p>
+                    <p className="text-[9.5px] text-muted-foreground">Next Scheduled</p>
                     <p className="text-xs font-semibold text-foreground mt-0.5">{format(nextFollowupDate, "dd MMM yyyy, hh:mm a")}</p>
                   </div>
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => { batchUpdateLeads([lead.id], { next_followup: null }); addEvent({ type: "task", title: "Follow-up cleared" }); toast.success("Follow-up cleared"); }}
+                    onClick={async () => {
+                      if (isRealBackendLead) {
+                        try {
+                          await followupsApi.cancelOpenForCustomer(lead.id, "Cleared from lead detail");
+                          await loadLeadFollowups();
+                        } catch (err) {
+                          toast.error(extractApiError(err, "Could not clear follow-up"));
+                          return;
+                        }
+                      }
+                      batchUpdateLeads([lead.id], { next_followup: null });
+                      addEvent({ type: "task", title: "Follow-up cleared" });
+                      toast.success("All open follow-ups cleared");
+                    }}
                     className="h-7 text-xs text-destructive hover:bg-destructive/10 shrink-0"
                   >
-                    Clear
+                    Clear All
                   </Button>
+                </div>
+              )}
+
+              {/* Live Backend Follow-ups Queue for This Lead */}
+              {isRealBackendLead && leadFollowups.length > 0 && (
+                <div className="space-y-1.5 border-t border-border/60 pt-2.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Active Follow-ups ({leadFollowups.length})
+                  </p>
+                  {leadFollowups.slice(0, 5).map((item) => {
+                    const tMeta = TYPE_META[item.type] || TYPE_META.FOLLOW_UP;
+                    const pMeta = PRIORITY_META[item.priority] || PRIORITY_META.NORMAL;
+                    const due = item.dueAt ? new Date(item.dueAt) : null;
+                    const itemOverdue = Boolean(due && due < new Date());
+                    return (
+                      <div key={item.id} className="rounded-lg border border-border/70 bg-background p-2 space-y-1.5">
+                        <div className="flex items-start justify-between gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => { setFollowupDetailId(item.id); setFollowupDetailOpen(true); }}
+                            className="text-left text-[11px] font-semibold text-foreground hover:text-primary line-clamp-1"
+                          >
+                            {item.title}
+                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <Badge variant="outline" className={`text-[9px] px-1 py-0 ${pMeta.badgeClass}`}>
+                              {pMeta.label}
+                            </Badge>
+                            {item.repeatType && item.repeatType !== "NONE" && (
+                              <Repeat className="h-3 w-3 text-muted-foreground" />
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-1.5 text-[10px]">
+                          <span className={itemOverdue ? "font-semibold text-rose-600" : "text-muted-foreground"}>
+                            {tMeta.label} · {due ? format(due, "dd MMM, hh:mm a") : ""}
+                          </span>
+                          {item.checklistTotal > 0 && (
+                            <span className="inline-flex items-center gap-0.5 text-muted-foreground">
+                              <ListChecks className="h-2.5 w-2.5" />
+                              {item.checklistCompleted || 0}/{item.checklistTotal}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1 pt-0.5">
+                          <SnoozeMenu
+                            compact
+                            onSnooze={async (payload) => {
+                              try {
+                                await followupsApi.snooze(item.id, payload);
+                                toast.success("Follow-up snoozed");
+                                await loadLeadFollowups();
+                              } catch (err) {
+                                toast.error(extractApiError(err, "Snooze failed"));
+                              }
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => { setFollowupDetailId(item.id); setFollowupDetailOpen(true); }}
+                            className="h-7 px-2 text-[10.5px]"
+                          >
+                            Details
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={async () => {
+                              if (Number(item.checklistTotal || 0) > Number(item.checklistCompleted || 0)) {
+                                setFollowupDetailId(item.id);
+                                setFollowupDetailOpen(true);
+                                toast.info("Review open checklist items in drawer");
+                                return;
+                              }
+                              try {
+                                await followupsApi.complete(item.id, { force: false });
+                                toast.success("Completed");
+                                await loadLeadFollowups();
+                              } catch (err) {
+                                toast.error(extractApiError(err, "Could not complete"));
+                              }
+                            }}
+                            className="h-7 px-2 text-[10.5px] bg-emerald-600 hover:bg-emerald-700 text-white ml-auto"
+                          >
+                            Done
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </CardContent>
@@ -1594,6 +1952,31 @@ export default function LeadDetailPage() {
           onOpenChange={setAttributionsModalOpen}
           occurrenceCount={lead.occurrenceCount || lead.occurrence_count || 1}
         />
+      )}
+
+      {isRealBackendLead && (
+        <>
+          <FollowupFormDialog
+            open={followupFormOpen}
+            onOpenChange={setFollowupFormOpen}
+            editingItem={editingFollowup}
+            defaultCustomer={lead}
+            assignableUsers={assignableUsers}
+            onSaved={loadLeadFollowups}
+          />
+          <FollowupDetailDrawer
+            followupId={followupDetailId}
+            open={followupDetailOpen}
+            onOpenChange={setFollowupDetailOpen}
+            assignableUsers={assignableUsers}
+            onEdit={(detail) => {
+              setFollowupDetailOpen(false);
+              setEditingFollowup(detail);
+              setFollowupFormOpen(true);
+            }}
+            onChanged={loadLeadFollowups}
+          />
+        </>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, { Suspense, useState, useMemo, useCallback, useEffect } from "react";
 import { useLeads } from "@/lib/hooks/use-leads";
 import { useAuth } from "@/lib/auth/auth-context";
 import { buildLeadsColumns, DEFAULT_VISIBLE_COLUMN_IDS } from "@/lib/leads-columns.config";
@@ -11,7 +11,7 @@ import { FloatingBulkActions } from "@/components/leads/floating-bulk-actions";
 import { ExcelUploadModal } from "@/components/leads/excel-upload-modal";
 import { exportLeadsToCSV } from "@/lib/export-utils";
 import { Kanban, Rows3, UploadCloud, UserPlus, X, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { LeadFormDialog } from "@/components/leads/lead-form-dialog";
 import { LeadsKanban } from "@/components/leads/leads-kanban";
@@ -36,6 +36,19 @@ import { LOCAL_STORAGE_COLUMNS_KEY } from "@/components/leads/column-chooser";
 import { ATTENTION_QUEUES, matchesAttentionQueue } from "@/lib/leads-workspace";
 
 export default function ActiveLeadsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-6 text-xs text-muted-foreground">Loading active leads...</div>
+      }
+    >
+      <ActiveLeadsContent />
+    </Suspense>
+  );
+}
+
+function ActiveLeadsContent() {
+  const searchParams = useSearchParams();
   const {
     data: allLeads,
     isLoading,
@@ -149,6 +162,26 @@ export default function ActiveLeadsPage() {
   });
   const [rowSelection, setRowSelection] = useState({});
   const [attentionQueue, setAttentionQueue] = useState(null);
+
+  const queueParam = searchParams.get("queue");
+  const viewParam = searchParams.get("view");
+  const stageParam = searchParams.get("stage");
+  const ownerParam = searchParams.get("owner");
+
+  useEffect(() => {
+    if (queueParam && ATTENTION_QUEUES.some((q) => q.id === queueParam)) {
+      setAttentionQueue(queueParam);
+    }
+    if (viewParam) {
+      setCurrentSavedView(viewParam);
+    }
+    if (stageParam) {
+      setFilters((prev) => ({ ...prev, stages: [stageParam] }));
+    }
+    if (ownerParam) {
+      setFilters((prev) => ({ ...prev, owner: ownerParam }));
+    }
+  }, [queueParam, viewParam, stageParam, ownerParam]);
 
   const handleFilterChange = (key, value) => setFilters((prev) => ({ ...prev, [key]: value }));
   const handleResetFilters = () => {

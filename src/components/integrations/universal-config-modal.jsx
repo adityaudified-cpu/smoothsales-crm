@@ -194,7 +194,7 @@ export function UniversalConfigModal({
       setFieldMappings(integration.config?.fieldMappings || []);
       setActiveWebhookUrl(
         integration.webhookUrlMasked ||
-        `https://api.smoothsales.in/api/v1/webhooks/${integration.key}`
+        `${(process.env.NEXT_PUBLIC_PUBLIC_API_URL || "https://api.udified.com").replace(/\/$/, "")}/api/v1/webhooks/${integration.key}`
       );
       setActiveWebhookKey(
         integration.webhookKey ||
@@ -740,7 +740,7 @@ export function UniversalConfigModal({
                 <span>Notice: OAuth Popup requires HTTPS</span>
               </div>
               <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
-                You can access via <a href="https://crm.smoothsales.in/integrations" target="_blank" rel="noreferrer" className="underline font-semibold">https://crm.smoothsales.in/integrations</a> or use the Permanent System User Token below which bypasses OAuth completely.
+                You can access via <a href={`${(process.env.NEXT_PUBLIC_APP_URL || "https://crm.udified.com").replace(/\/$/, "")}/integrations`} target="_blank" rel="noreferrer" className="underline font-semibold">{`${(process.env.NEXT_PUBLIC_APP_URL || "https://crm.udified.com").replace(/\/$/, "")}/integrations`}</a> or use the Permanent System User Token below which bypasses OAuth completely.
               </p>
             </div>
           )}
@@ -817,7 +817,7 @@ export function UniversalConfigModal({
                       className="h-6 text-[10.5px] bg-[#1877F2] hover:bg-[#166FE5] text-white px-2.5 gap-1"
                       onClick={() => {
                         const appId = credentials.appId || "2144868506115167";
-                        const redirectOrigin = typeof window !== "undefined" ? window.location.origin : "https://crm.smoothsales.in";
+                        const redirectOrigin = typeof window !== "undefined" ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || "https://crm.udified.com");
                         const redirectUri = redirectOrigin + "/integrations";
                         const scope = "leads_retrieval,pages_manage_ads,pages_read_engagement,pages_show_list";
                         const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${scope}&response_type=token`;
@@ -829,16 +829,16 @@ export function UniversalConfigModal({
                     </Button>
                   </div>
                   <p className="text-[10.5px] text-muted-foreground leading-relaxed">
-                    If you see <em>&quot;The domain of this URL isn&apos;t included in app&apos;s domains&quot;</em> in Meta&apos;s popup, add <code className="font-mono text-foreground font-semibold">https://crm.smoothsales.in/integrations</code> in Meta Console under: <strong>Facebook Login &rarr; Settings &rarr; Valid OAuth Redirect URIs</strong>.
+                    If you see <em>&quot;The domain of this URL isn&apos;t included in app&apos;s domains&quot;</em> in Meta&apos;s popup, add <code className="font-mono text-foreground font-semibold">{`${typeof window !== "undefined" ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || "https://crm.udified.com")}/integrations`}</code> in Meta Console under: <strong>Facebook Login &rarr; Settings &rarr; Valid OAuth Redirect URIs</strong>.
                   </p>
                   <div className="flex items-center justify-between p-2 rounded bg-muted/40 font-mono text-[11px]">
-                    <span className="truncate">https://crm.smoothsales.in/integrations</span>
+                    <span className="truncate">{`${typeof window !== "undefined" ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || "https://crm.udified.com")}/integrations`}</span>
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
                       className="h-6 text-[10px] gap-1 px-2 shrink-0"
-                      onClick={() => copyToClipboard("https://crm.smoothsales.in/integrations", "meta-redirect")}
+                      onClick={() => copyToClipboard(`${typeof window !== "undefined" ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || "https://crm.udified.com")}/integrations`, "meta-redirect")}
                     >
                       {copiedKey === "meta-redirect" ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
                       Copy URI
@@ -865,7 +865,7 @@ export function UniversalConfigModal({
                   className="bg-[#1877F2] hover:bg-[#166FE5] text-white font-medium text-xs gap-1.5 shadow-sm"
                   onClick={() => {
                     const appId = credentials.appId || "2144868506115167";
-                    const redirectOrigin = typeof window !== "undefined" ? window.location.origin : "https://crm.smoothsales.in";
+                    const redirectOrigin = typeof window !== "undefined" ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || "https://crm.udified.com");
                     const redirectUri = redirectOrigin + "/integrations";
                     const scope = "leads_retrieval,pages_manage_ads,pages_read_engagement,pages_show_list";
                     const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${scope}&response_type=token`;
@@ -903,14 +903,14 @@ export function UniversalConfigModal({
                     <div className="flex items-center justify-between p-2 rounded bg-muted/40">
                       <div>
                         <span className="text-muted-foreground text-[10px] block font-sans">App Domains:</span>
-                        <span className="text-foreground font-semibold">smoothsales.in, crm.smoothsales.in</span>
+                        <span className="text-foreground font-semibold">udified.com, crm.udified.com</span>
                       </div>
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
                         className="h-6 text-[10px] gap-1 px-2"
-                        onClick={() => copyToClipboard("smoothsales.in\ncrm.smoothsales.in", "meta-domains")}
+                        onClick={() => copyToClipboard("udified.com\ncrm.udified.com", "meta-domains")}
                       >
                         {copiedKey === "meta-domains" ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
                         Copy
@@ -919,14 +919,14 @@ export function UniversalConfigModal({
                     <div className="flex items-center justify-between p-2 rounded bg-muted/40">
                       <div>
                         <span className="text-muted-foreground text-[10px] block font-sans">Valid OAuth Redirect URI:</span>
-                        <span className="text-foreground font-semibold">https://crm.smoothsales.in/integrations</span>
+                        <span className="text-foreground font-semibold">{`${typeof window !== "undefined" ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || "https://crm.udified.com")}/integrations`}</span>
                       </div>
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
                         className="h-6 text-[10px] gap-1 px-2"
-                        onClick={() => copyToClipboard("https://crm.smoothsales.in/integrations", "meta-redirect")}
+                        onClick={() => copyToClipboard(`${typeof window !== "undefined" ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || "https://crm.udified.com")}/integrations`, "meta-redirect")}
                       >
                         {copiedKey === "meta-redirect" ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
                         Copy
@@ -1693,8 +1693,8 @@ export function UniversalConfigModal({
                 <button
                   type="button"
                   onClick={() => {
-                    const hostUrl = typeof window !== "undefined" ? window.location.origin : "https://crm.smoothsales.in";
-                    copyToClipboard(`<script src="${hostUrl}/widget.js" data-tenant="smoothsales" data-color="${widgetColor}" async></script>`, "widget_embed");
+                    const hostUrl = typeof window !== "undefined" ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || "https://crm.udified.com");
+                    copyToClipboard(`<script src="${hostUrl}/widget.js" data-tenant="udified" data-color="${widgetColor}" async></script>`, "widget_embed");
                   }}
                   className="text-[11px] text-primary hover:underline flex items-center gap-1"
                 >
@@ -1702,8 +1702,8 @@ export function UniversalConfigModal({
                 </button>
               </div>
               <pre className="p-2.5 rounded-lg bg-muted text-[11px] font-mono text-muted-foreground mt-1 overflow-x-auto select-all">
-{`<script src="${typeof window !== "undefined" ? window.location.origin : "https://crm.smoothsales.in"}/widget.js"
-  data-tenant="smoothsales"
+{`<script src="${typeof window !== "undefined" ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || "https://crm.udified.com")}/widget.js"
+  data-tenant="udified"
   data-color="${widgetColor}" async></script>`}
               </pre>
             </div>

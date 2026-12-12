@@ -2,8 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Search, Building2, Bell, User, Settings, LogOut, ChevronDown } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { Search, Building2, Bell, User, Settings, LogOut, ChevronDown, Menu } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -14,14 +13,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { mobileSidebarStore } from "@/components/layout/sidebar";
 import { useAuth } from "@/lib/auth/auth-context";
 import { apiRequest, unwrapPage } from "@/lib/api/client";
+import { subscribeCrmQueue } from "@/lib/realtime/crm-socket";
+import { GlobalCommandPalette } from "@/components/layout/global-command-palette";
+import { toast } from "sonner";
 import { formatDistanceToNowStrict } from "date-fns";
 
 export function Topbar() {
   const { user, logout, isAuthenticated } = useAuth();
   const initials = user?.initials || "U";
   const [notifications, setNotifications] = useState([]);
+  const [commandOpen, setCommandOpen] = useState(false);
 
   const loadNotifications = useCallback(() => {
     if (!isAuthenticated) return;
@@ -35,6 +39,21 @@ export function Topbar() {
 
   useEffect(() => {
     loadNotifications();
+    const unsubNotif = subscribeCrmQueue("/user/queue/notifications", (incoming) => {
+      loadNotifications();
+      if (incoming?.title) {
+        toast.info(incoming.title, {
+          description: incoming.body || undefined,
+        });
+      }
+    });
+    const unsubReminder = subscribeCrmQueue("/user/queue/reminders", () => {
+      loadNotifications();
+    });
+    return () => {
+      unsubNotif();
+      unsubReminder();
+    };
   }, [loadNotifications]);
 
   useEffect(() => {
@@ -46,27 +65,39 @@ export function Topbar() {
   const unreadCount = notifications.filter((n) => !n.read && !n.isRead).length;
 
   return (
-    <header suppressHydrationWarning className="h-14 bg-card border-b border-border px-6 flex items-center justify-between sticky top-0 z-10 shrink-0">
-      {/* Left: Search input */}
-      <div className="flex items-center w-full max-w-md">
-        <div className="relative w-full">
-          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-          <Input
-            type="text"
-            placeholder="Search leads, deals, contacts… (Ctrl+K)"
-            className="pl-8 h-8 text-xs bg-background border-border focus-visible:ring-1 focus-visible:ring-primary rounded-md"
-            readOnly
-            suppressHydrationWarning
-          />
-        </div>
+    <header suppressHydrationWarning className="h-14 bg-card border-b border-border px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-10 shrink-0">
+      {/* Left: Mobile Drawer Trigger + Search input */}
+      <div className="flex items-center gap-2 flex-1 min-w-0 max-w-md">
+        <button
+          type="button"
+          onClick={mobileSidebarStore.toggle}
+          aria-label="Open navigation menu"
+          className="md:hidden h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent border border-border/70 transition-colors shrink-0"
+        >
+          <Menu className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setCommandOpen(true)}
+          className="relative flex items-center justify-between gap-2 w-full min-w-0 h-8 px-2.5 text-xs bg-background border border-border hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-ring rounded-md text-muted-foreground transition-colors"
+          aria-label="Open global search (Ctrl+K)"
+        >
+          <span className="flex items-center gap-2 min-w-0 truncate">
+            <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <span className="truncate">Search leads, deals, pages…</span>
+          </span>
+          <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground shrink-0">
+            Ctrl K
+          </kbd>
+        </button>
       </div>
 
       {/* Right: Tenant pill, Notifications, User Avatar */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {/* Tenant Switcher Pill */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background border border-border text-xs font-medium text-foreground">
+        <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background border border-border text-xs font-medium text-foreground max-w-[200px]">
           <Building2 className="h-3.5 w-3.5 text-primary shrink-0" />
-          <span>{user?.tenantName || user?.companyName || "SmoothSales Workspace"}</span>
+          <span className="truncate">{user?.tenantName || user?.companyName || "SmoothSales Workspace"}</span>
         </div>
 
         {/* Notifications Bell */}
@@ -158,6 +189,7 @@ export function Topbar() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <GlobalCommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
     </header>
   );
 }

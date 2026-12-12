@@ -65,8 +65,15 @@ export function splitName(fullName = "") {
 
 const toDateOnly = (value) => {
   if (!value) return null;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    return value.trim();
+  }
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+  if (Number.isNaN(date.getTime())) return null;
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 };
 
 const initialsOf = (name = "") => name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
@@ -92,8 +99,10 @@ export function customerToLead(customer) {
     lead_source: source,
     source_detail: customer.sourceDetail || "",
     source_platform: customer.sourcePlatform || "",
-    source_level_2: customer.campaignName || customer.utmCampaign || customer.sourceDetail || "",
-    source_level_3: customer.formName || customer.pageName || (customer.utmSource && customer.utmMedium ? `${customer.utmSource} / ${customer.utmMedium}` : customer.utmSource || ""),
+    source_campaign_id: customer.sourceCampaignId || "",
+    source_form_id: customer.sourceFormId || "",
+    source_level_2: customer.campaignName || customer.utmCampaign || "",
+    source_level_3: customer.utmSource && customer.utmMedium ? `${customer.utmSource} / ${customer.utmMedium}` : customer.utmSource || "",
     utm_source: customer.utmSource || "",
     utm_medium: customer.utmMedium || "",
     utm_campaign: customer.utmCampaign || "",

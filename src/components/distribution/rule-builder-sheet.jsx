@@ -25,6 +25,7 @@ import { RuleConditionRow, LogicToggle } from "./rule-condition-row";
 import { allocationMethodOptions } from "@/lib/mock-data/distribution-rules";
 import { MOCK_TEAMS } from "@/lib/mock-data/teams";
 import { MOCK_USERS } from "@/lib/mock-data/users";
+import { teamsApi } from "@/lib/api/users";
 import { cn } from "@/lib/utils";
 
 export function RuleBuilderSheet({
@@ -35,6 +36,16 @@ export function RuleBuilderSheet({
   onSaveRule,
 }) {
   const [logic, setLogic] = useState("AND");
+  const [liveTeams, setLiveTeams] = useState(MOCK_TEAMS);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    teamsApi.list({ active: true })
+      .then((res) => { if (active && Array.isArray(res)) setLiveTeams(res); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [open]);
 
   const {
     register,
@@ -265,7 +276,7 @@ export function RuleBuilderSheet({
                         <SelectValue placeholder="Select Team" />
                       </SelectTrigger>
                       <SelectContent>
-                        {MOCK_TEAMS.map((t) => (
+                        {liveTeams.map((t) => (
                           <SelectItem key={t.id} value={t.id} className="text-xs">
                             {t.name} ({t.memberCount} members)
                           </SelectItem>

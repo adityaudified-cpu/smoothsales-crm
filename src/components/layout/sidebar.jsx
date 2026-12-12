@@ -14,10 +14,9 @@ import {
 import {
   LayoutDashboard,
   Users,
+  UserCheck,
   Kanban,
   GitBranch,
-  UsersRound,
-  ShieldCheck,
   Plug,
   BarChart3,
   Settings,
@@ -35,7 +34,8 @@ import {
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useAuth } from "@/lib/auth/auth-context";
-import { hasPermission, getRoleLabel, ROLES } from "@/lib/auth/permissions";
+import { hasAnyPermission, hasPermission, getRoleLabel, ROLES } from "@/lib/auth/permissions";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,6 +46,25 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const SIDEBAR_STORAGE_KEY = "smoothsales_sidebar_collapsed";
+
+let mobileSidebarOpenState = false;
+const mobileSidebarListeners = new Set();
+
+export const mobileSidebarStore = {
+  getSnapshot: () => mobileSidebarOpenState,
+  getServerSnapshot: () => false,
+  subscribe: (callback) => {
+    mobileSidebarListeners.add(callback);
+    return () => mobileSidebarListeners.delete(callback);
+  },
+  setOpen: (next) => {
+    mobileSidebarOpenState = Boolean(next);
+    mobileSidebarListeners.forEach((cb) => cb());
+  },
+  toggle: () => {
+    mobileSidebarStore.setOpen(!mobileSidebarOpenState);
+  },
+};
 
 const sidebarStore = {
   getSnapshot: () => {
@@ -83,10 +102,20 @@ export function Sidebar() {
     sidebarStore.getSnapshot,
     sidebarStore.getServerSnapshot
   );
+  const mobileOpen = React.useSyncExternalStore(
+    mobileSidebarStore.subscribe,
+    mobileSidebarStore.getSnapshot,
+    mobileSidebarStore.getServerSnapshot
+  );
 
   const toggleSidebar = React.useCallback(() => {
     sidebarStore.toggle();
   }, []);
+
+  // Auto-close mobile drawer on route transitions
+  useEffect(() => {
+    mobileSidebarStore.setOpen(false);
+  }, [pathname]);
 
   // Keyboard shortcut Ctrl+B or Cmd+B to toggle sidebar
   useEffect(() => {
@@ -117,6 +146,7 @@ export function Sidebar() {
       label: "WORKSPACE",
       items: [
         { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard, permission: "DASHBOARD_VIEW" },
+        { name: "Customers", href: "/leads/customers", icon: UserCheck, permission: "CUSTOMERS_VIEW" },
         {
           name: "Leads",
           href: "/leads/active",
@@ -126,7 +156,6 @@ export function Sidebar() {
           subItems: [
             { name: "Active Leads", href: "/leads/active" },
             { name: "Worked Leads", href: "/leads/worked" },
-            { name: "Customers", href: "/leads/customers" },
             { name: "Businesses", href: "/leads/businesses" },
             { name: "Documents", href: "/leads/documents" },
             { name: "Segments & Lists", href: "/leads/segments" },
@@ -154,8 +183,6 @@ export function Sidebar() {
           ],
         },
         { name: "Distribution Rules", href: "/distribution-rules", icon: GitBranch, permission: "LEADS_ASSIGN" },
-        { name: "Teams & Users", href: "/teams", icon: UsersRound, permission: "USERS_VIEW" },
-        { name: "Permissions", href: "/permissions", icon: ShieldCheck, permission: "ROLES_VIEW" },
       ],
     },
     {
@@ -164,7 +191,12 @@ export function Sidebar() {
         { name: "Integrations", href: "/integrations", icon: Plug, permission: null },
         { name: "Reports", href: "/reports", icon: BarChart3, permission: "REPORTS_VIEW" },
         { name: "Notifications", href: "/notifications", icon: Bell, permission: null },
-        { name: "Settings", href: "/settings", icon: Settings, permission: "SETTINGS_VIEW" },
+        {
+          name: "Settings",
+          href: hasPermission(user, "SETTINGS_VIEW") ? "/settings" : "/settings/access",
+          icon: Settings,
+          permissionsAny: ["SETTINGS_VIEW", "USERS_VIEW", "TEAMS_VIEW", "ROLES_VIEW"],
+        },
       ],
     },
   ];
@@ -173,7 +205,11 @@ export function Sidebar() {
   const navSections = allNavSections
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => hasPermission(user, item.permission)),
+      items: section.items.filter((item) =>
+        item.permissionsAny
+          ? hasAnyPermission(user, item.permissionsAny)
+          : hasPermission(user, item.permission)
+      ),
     }))
     .filter((section) => section.items.length > 0);
 
@@ -182,7 +218,7 @@ export function Sidebar() {
       <aside
         suppressHydrationWarning
         className={cn(
-          "bg-card border-r border-border flex flex-col h-screen select-none shrink-0 sticky top-0 transition-[width] duration-300 ease-in-out z-20 relative",
+          "hidden md:flex bg-card border-r border-border flex-col h-screen select-none shrink-0 sticky top-0 transition-[width] duration-300 ease-in-out z-20 relative",
           isCollapsed ? "w-[72px]" : "w-[256px]"
         )}
       >
@@ -207,11 +243,71 @@ export function Sidebar() {
           </TooltipContent>
         </Tooltip>
 
+        <SidebarBody
+          isCollapsed={isCollapsed}
+          toggleSidebar={toggleSidebar}
+          navSections={navSections}
+          pathname={pathname}
+          leadsExpanded={leadsExpanded}
+          setLeadsExpanded={setLeadsExpanded}
+          waExpanded={waExpanded}
+          setWaExpanded={setWaExpanded}
+          user={user}
+          logout={logout}
+        />
+      </aside>
+
+      {/* Mobile Navigation Drawer */}
+      <Sheet open={mobileOpen} onOpenChange={mobileSidebarStore.setOpen}>
+        <SheetContent
+          side="left"
+          className="w-[272px] p-0 flex flex-col md:hidden"
+          onClickCapture={(e) => {
+            if (e.target?.closest?.("a[href]")) {
+              mobileSidebarStore.setOpen(false);
+            }
+          }}
+        >
+          <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
+          <SidebarBody
+            isCollapsed={false}
+            isMobile
+            toggleSidebar={toggleSidebar}
+            navSections={navSections}
+            pathname={pathname}
+            leadsExpanded={leadsExpanded}
+            setLeadsExpanded={setLeadsExpanded}
+            waExpanded={waExpanded}
+            setWaExpanded={setWaExpanded}
+            user={user}
+            logout={logout}
+          />
+        </SheetContent>
+      </Sheet>
+    </TooltipProvider>
+  );
+}
+
+function SidebarBody({
+  isCollapsed,
+  isMobile = false,
+  toggleSidebar,
+  navSections,
+  pathname,
+  leadsExpanded,
+  setLeadsExpanded,
+  waExpanded,
+  setWaExpanded,
+  user,
+  logout,
+}) {
+  return (
+    <>
         {/* Brand Header */}
         <div
           className={cn(
-            "h-14 border-b border-border flex items-center transition-all",
-            isCollapsed ? "justify-center px-0" : "justify-start px-4"
+            "h-14 border-b border-border flex items-center transition-all shrink-0",
+            isCollapsed ? "justify-center px-0" : isMobile ? "justify-start pl-4 pr-11" : "justify-start px-4"
           )}
         >
           {isCollapsed ? (
@@ -283,11 +379,21 @@ export function Sidebar() {
                   const Icon = item.icon;
                   const isLeadsGroup = item.isGroup && item.name === "Leads";
                   const isWaGroup = item.isGroup && item.groupKey === "whatsapp";
+                  const isCustomersPath =
+                    pathname === "/leads/customers" ||
+                    pathname?.startsWith("/leads/customers/");
                   const isItemActive =
                     item.href === "/dashboard"
                       ? pathname === "/dashboard"
+                      : item.href === "/leads/customers"
+                      ? isCustomersPath
+                      : item.name === "Leads"
+                      ? pathname?.startsWith("/leads") && !isCustomersPath
+                      : item.name === "Settings"
+                      ? pathname?.startsWith("/settings") ||
+                        pathname === "/teams" ||
+                        pathname === "/permissions"
                       : pathname === item.href ||
-                        (pathname?.startsWith("/leads") && item.name === "Leads") ||
                         (pathname?.startsWith("/whatsapp") && item.groupKey === "whatsapp") ||
                         (pathname?.startsWith(item.href) && pathname !== "/dashboard");
 
@@ -556,8 +662,7 @@ export function Sidebar() {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-      </aside>
-    </TooltipProvider>
+    </>
   );
 }
 

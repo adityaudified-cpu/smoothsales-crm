@@ -5,10 +5,11 @@ const SCRIPT_SOURCE = `(function () {
   var endpoint = s && s.getAttribute("data-endpoint");
   var KEY = "smoothsales_visit";
   var TTL = 90 * 86400000;
-  var UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"];
-  var CLICK_KEYS = ["gclid", "gbraid", "wbraid", "fbclid"];
+  var UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id"];
+  var CLICK_KEYS = ["gclid", "gbraid", "wbraid", "fbclid", "msclkid", "dclid", "ttclid", "li_fat_id"];
   var TRACK = UTM_KEYS.concat(CLICK_KEYS);
   var memVisit = null;
+  var recentPosts = {};
 
   function readStore() {
     try {
@@ -33,19 +34,47 @@ const SCRIPT_SOURCE = `(function () {
     return m ? decodeURIComponent(m[1]) : "";
   }
 
+  function collectUrlParams() {
+    var lower = {};
+    function readSearch(qs) {
+      if (!qs) return;
+      var p = new URLSearchParams(qs.charAt(0) === "?" ? qs : "?" + qs);
+      p.forEach(function (v, k) {
+        var lk = String(k).toLowerCase();
+        if (v && !lower[lk]) lower[lk] = v;
+      });
+    }
+    readSearch(window.location.search);
+    var hash = window.location.hash || "";
+    var hq = hash.indexOf("?");
+    if (hq !== -1) readSearch(hash.slice(hq));
+    else if (hash.indexOf("=") !== -1) readSearch(hash.slice(1));
+    return lower;
+  }
+
+  function sameSite(ref) {
+    if (!ref || !window.location.host) return false;
+    try {
+      var u = new URL(ref, window.location.href);
+      return u.host.toLowerCase().replace(/^www\./, "") === window.location.host.toLowerCase().replace(/^www\./, "");
+    } catch (e) {
+      return ref.indexOf(window.location.host) !== -1;
+    }
+  }
+
   function syncVisit() {
     var prev = readStore();
-    var p = new URLSearchParams(window.location.search);
+    var p = collectUrlParams();
     var urlUtms = {};
     var hasAnyUtm = false;
     UTM_KEYS.forEach(function (k) {
-      var v = p.get(k);
+      var v = p[k];
       if (v) { urlUtms[k] = v; hasAnyUtm = true; }
     });
     var urlClicks = {};
     var hasAnyClick = false;
     CLICK_KEYS.forEach(function (k) {
-      var v = p.get(k);
+      var v = p[k];
       if (v) { urlClicks[k] = v; hasAnyClick = true; }
     });
 
@@ -64,7 +93,9 @@ const SCRIPT_SOURCE = `(function () {
       visit.landing_page = window.location.href;
     }
     visit.page_url = window.location.href;
-    if (!visit.referrer && document.referrer) {
+    if (document.referrer && !sameSite(document.referrer) && (!visit.referrer || hasAnyUtm || hasAnyClick)) {
+      visit.referrer = document.referrer;
+    } else if (!visit.referrer && document.referrer && !sameSite(document.referrer)) {
       visit.referrer = document.referrer;
     }
     var fbp = cookie("_fbp");
@@ -72,10 +103,10 @@ const SCRIPT_SOURCE = `(function () {
     if (fbp) visit.fbp = fbp;
     if (fbc) {
       visit.fbc = fbc;
-    } else if (visit.fbclid && !visit.fbc) {
+    } else if (visit.fbclid && (!visit.fbc || hasAnyClick)) {
       visit.fbc = "fb.1." + Date.now() + "." + visit.fbclid;
     }
-    visit.ts = Date.now();
+    visit.ts = visit.ts && !hasAnyUtm && !hasAnyClick ? visit.ts : Date.now();
     writeStore(visit);
     return visit;
   }
@@ -83,6 +114,24 @@ const SCRIPT_SOURCE = `(function () {
   syncVisit();
   window.addEventListener("popstate", syncVisit);
   window.addEventListener("hashchange", syncVisit);
+  try {
+    if (window.history && window.history.pushState) {
+      var origPush = window.history.pushState;
+      window.history.pushState = function () {
+        var r = origPush.apply(this, arguments);
+        try { syncVisit(); } catch (e) {}
+        return r;
+      };
+    }
+    if (window.history && window.history.replaceState) {
+      var origReplace = window.history.replaceState;
+      window.history.replaceState = function () {
+        var r = origReplace.apply(this, arguments);
+        try { syncVisit(); } catch (e) {}
+        return r;
+      };
+    }
+  } catch (e) {}
 
   function buildPayload(extra) {
     var v = syncVisit();
@@ -103,10 +152,17 @@ const SCRIPT_SOURCE = `(function () {
   function postPayload(targetUrl, payload) {
     var url = targetUrl || endpoint;
     if (!url) return Promise.reject(new Error("Missing webhook endpoint"));
+    var body = buildPayload(payload);
+    var sig = url + "::" + JSON.stringify(body);
+    var now = Date.now();
+    if (recentPosts[sig] && now - recentPosts[sig] < 10000) {
+      return Promise.resolve(new Response(JSON.stringify({ deduplicated: true }), { status: 202 }));
+    }
+    recentPosts[sig] = now;
     return fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify(buildPayload(payload))
+      body: JSON.stringify(body)
     });
   }
 

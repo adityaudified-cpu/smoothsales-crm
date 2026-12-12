@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { authApi } from "@/lib/api/auth";
-import { setAuthTokens, clearAuthTokens } from "@/lib/api/client";
+import { setAuthTokens, clearAuthTokens, getAccessToken } from "@/lib/api/client";
 import { ROLES, normalizeRole } from "@/lib/auth/permissions";
 
 const AUTH_SESSION_KEY = "smoothsales_auth_user";
@@ -12,8 +12,13 @@ function mapAuthResponse(res) {
   if (!res) return null;
   const fullName = res.fullName || `${res.firstName || ""} ${res.lastName || ""}`.trim();
   const nameParts = fullName.split(" ").filter(Boolean);
-  // Normalize role from backend (e.g. "ROLE_AGENT", "AGENT", "agent") → canonical ROLES value
-  const rawRole = res.role || (res.roles ? res.roles.split(",")[0] : "");
+  const rawRole =
+    res.role ||
+    (Array.isArray(res.roles)
+      ? res.roles[0]
+      : typeof res.roles === "string"
+      ? res.roles.split(",")[0]
+      : "");
   const role = normalizeRole(rawRole) || ROLES.SALES_USER;
   return {
     id: res.userId,
@@ -22,10 +27,13 @@ function mapAuthResponse(res) {
     fullName,
     initials: nameParts.map((p) => p[0]).join("").slice(0, 2).toUpperCase() || "U",
     role,
+    roles: res.roles || role,
     title: res.designation || role || "Team Member",
     phone: res.phone,
     designation: res.designation,
     avatarUrl: res.avatarUrl,
+    tenantId: res.tenantId,
+    tenantName: res.tenantName,
     permissions: res.permissions ? Array.from(res.permissions) : [],
     avatarColor: "bg-primary text-primary-foreground",
   };
@@ -39,6 +47,8 @@ const AuthContext = createContext({
   login: async () => {},
   verifyOtp: async () => {},
   resendOtp: async () => {},
+  acceptInviteSession: () => {},
+  refreshSession: async () => {},
   logout: () => {},
   updateUser: () => {},
   switchDemoRole: () => {},
@@ -49,8 +59,29 @@ export function AuthProvider({ children }) {
   const [pendingOtpUser, setPendingOtpUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Hydrate from localStorage on mount
+  const persistUser = useCallback((u) => {
+    setUser(u);
+    try {
+      if (u) localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(u));
+      else localStorage.removeItem(AUTH_SESSION_KEY);
+    } catch {}
+  }, []);
+
+  const refreshSession = useCallback(async () => {
+    if (!getAccessToken()) return null;
+    try {
+      const me = await authApi.me();
+      const mapped = mapAuthResponse(me);
+      if (mapped) persistUser(mapped);
+      return mapped;
+    } catch {
+      return null;
+    }
+  }, [persistUser]);
+
+  // Hydrate from localStorage on mount and refresh live permissions silently
   useEffect(() => {
+    let active = true;
     try {
       const stored = localStorage.getItem(AUTH_SESSION_KEY);
       if (stored) setUser(JSON.parse(stored));
@@ -58,43 +89,35 @@ export function AuthProvider({ children }) {
       if (pending) setPendingOtpUser(JSON.parse(pending));
     } catch {}
     setIsLoading(false);
-  }, []);
 
-  const persistUser = (u) => {
-    setUser(u);
-    try { if (u) localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(u)); else localStorage.removeItem(AUTH_SESSION_KEY); } catch {}
-  };
-
-  /**
-   * Step 1: POST /auth/login
-   * If requireOtp=true → store pending user, caller navigates to /verify-otp
-   * If requireOtp=false → tokens returned immediately, login complete
-   */
-  const login = async (email, password) => {
-    try {
-      const res = await authApi.login(email, password);
-
-      if (res.requireOtp) {
-        // Backend sent OTP to email — store pending state
-        const pending = { email, name: res.fullName || email.split("@")[0], role: res.role || ROLES.SALES_USER };
-        setPendingOtpUser(pending);
-        try { localStorage.setItem(PENDING_OTP_KEY, JSON.stringify(pending)); } catch {}
-        return { requireOtp: true };
-      }
-
-      // No OTP required — tokens in response
-      setAuthTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
-      const mapped = mapAuthResponse(res);
-      persistUser(mapped);
-      return { requireOtp: false, user: mapped };
-    } catch (err) {
-      throw err;
+    if (getAccessToken()) {
+      authApi.me()
+        .then((me) => {
+          if (!active) return;
+          const mapped = mapAuthResponse(me);
+          if (mapped) persistUser(mapped);
+        })
+        .catch(() => {});
     }
+    return () => { active = false; };
+  }, [persistUser]);
+
+  const login = async (email, password) => {
+    const res = await authApi.login(email, password);
+
+    if (res.requireOtp) {
+      const pending = { email, name: res.fullName || email.split("@")[0], role: res.role || ROLES.SALES_USER };
+      setPendingOtpUser(pending);
+      try { localStorage.setItem(PENDING_OTP_KEY, JSON.stringify(pending)); } catch {}
+      return { requireOtp: true };
+    }
+
+    setAuthTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
+    const mapped = mapAuthResponse(res);
+    persistUser(mapped);
+    return { requireOtp: false, user: mapped };
   };
 
-  /**
-   * Step 2: POST /auth/verify-otp
-   */
   const verifyOtp = async (otpCode) => {
     if (!otpCode || otpCode.length !== 6) throw new Error("Please enter a valid 6-digit code.");
 
@@ -110,6 +133,13 @@ export function AuthProvider({ children }) {
     return { success: true, user: mapped };
   };
 
+  const acceptInviteSession = useCallback((res) => {
+    setAuthTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
+    const mapped = mapAuthResponse(res);
+    persistUser(mapped);
+    return mapped;
+  }, [persistUser]);
+
   const resendOtp = async () => {
     if (!pendingOtpUser?.email) throw new Error("No pending OTP session.");
     await authApi.resendOtp(pendingOtpUser.email);
@@ -122,7 +152,7 @@ export function AuthProvider({ children }) {
     persistUser(null);
     setPendingOtpUser(null);
     try { localStorage.removeItem(PENDING_OTP_KEY); } catch {}
-  }, []);
+  }, [persistUser]);
 
   const updateUser = useCallback((updates) => {
     setUser((prev) => {
@@ -135,7 +165,20 @@ export function AuthProvider({ children }) {
   const switchDemoRole = () => {};
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: !!user, isLoading, pendingOtpUser, login, verifyOtp, resendOtp, logout, updateUser, switchDemoRole }}>
+    <AuthContext.Provider value={{
+      user,
+      isAuthenticated: !!user,
+      isLoading,
+      pendingOtpUser,
+      login,
+      verifyOtp,
+      resendOtp,
+      acceptInviteSession,
+      refreshSession,
+      logout,
+      updateUser,
+      switchDemoRole,
+    }}>
       {children}
     </AuthContext.Provider>
   );

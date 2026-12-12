@@ -25,6 +25,14 @@ export const authApi = {
   resetPassword: (token, newPassword) =>
     apiRequest("/auth/reset-password", { method: "POST", body: { token, newPassword } }),
 
+  // GET /auth/invite?token=...
+  resolveInvite: (token) =>
+    apiRequest("/auth/invite", { query: { token } }),
+
+  // POST /auth/invite/accept
+  acceptInvite: (token, password) =>
+    apiRequest("/auth/invite/accept", { method: "POST", body: { token, password } }),
+
   // GET /auth/me
   me: () => apiRequest("/auth/me"),
 
