@@ -59,8 +59,8 @@ export const PERMISSION_ROUTE_MAP = {
   CUSTOMERS_EDIT:   ["/deals", "/pipelines"],
   DEALS_VIEW:       ["/deals", "/pipelines"],
 
-  CALLS_VIEW:       ["/activities", "/telephony"],
-  CALLS_MANAGE:     ["/activities", "/telephony"],
+  CALLS_VIEW:       ["/activities", "/activity-log", "/telephony"],
+  CALLS_MANAGE:     ["/activities", "/activity-log", "/telephony"],
 
   WHATSAPP_VIEW:    [
     "/whatsapp", "/whatsapp/chat", "/whatsapp/connect",
@@ -73,7 +73,7 @@ export const PERMISSION_ROUTE_MAP = {
   USERS_VIEW:       ["/settings/access", "/teams"],
   TEAMS_VIEW:       ["/settings/access", "/teams"],
   ROLES_VIEW:       ["/settings/access", "/permissions"],
-  AUDIT_VIEW:       ["/settings/access"],
+  AUDIT_VIEW:       ["/settings/access", "/activity-log"],
 
   SETTINGS_VIEW:    [
     "/settings", "/settings/branding", "/settings/domain", "/settings/custom-fields",
@@ -88,28 +88,28 @@ export const PERMISSION_ROUTE_MAP = {
 
 const ROLE_ROUTE_FALLBACK = {
   [ROLES.ADMIN]: [
-    "/dashboard", "/leads", "/contacts", "/deals", "/activities", "/telephony", "/forecasting",
+    "/dashboard", "/leads", "/contacts", "/deals", "/activities", "/activity-log", "/telephony", "/forecasting",
     "/pipelines", "/distribution-rules", "/settings/access", "/teams", "/permissions", "/channels",
     "/partners", "/partner-onboarding", "/commission-ledger", "/integrations",
     "/reports", "/whatsapp", "/notifications", "/profile", "/settings", "/settings/branding",
     "/settings/domain", "/settings/custom-fields", "/billing",
   ],
   [ROLES.MANAGER]: [
-    "/dashboard", "/leads", "/contacts", "/deals", "/activities", "/telephony", "/forecasting",
+    "/dashboard", "/leads", "/contacts", "/deals", "/activities", "/activity-log", "/telephony", "/forecasting",
     "/pipelines", "/distribution-rules", "/settings/access", "/teams", "/channels", "/partners",
     "/reports", "/whatsapp", "/notifications", "/profile", "/settings", "/settings/branding",
     "/settings/domain", "/settings/custom-fields",
   ],
   [ROLES.TEAM_LEADER]: [
-    "/dashboard", "/leads", "/contacts", "/deals", "/activities", "/telephony", "/pipelines",
+    "/dashboard", "/leads", "/contacts", "/deals", "/activities", "/activity-log", "/telephony", "/pipelines",
     "/settings/access", "/teams", "/reports", "/whatsapp", "/notifications", "/profile", "/settings",
   ],
   [ROLES.SALES_USER]: [
-    "/dashboard", "/leads", "/contacts", "/deals", "/activities", "/telephony",
+    "/dashboard", "/leads", "/contacts", "/deals", "/activities", "/activity-log", "/telephony",
     "/whatsapp", "/notifications", "/profile", "/settings",
   ],
   [ROLES.VIEWER]: [
-    "/dashboard", "/leads", "/contacts", "/activities", "/reports", "/notifications", "/profile",
+    "/dashboard", "/leads", "/contacts", "/activities", "/activity-log", "/reports", "/notifications", "/profile",
   ],
   [ROLES.SUPER_ADMIN]: ["/admin"],
   [ROLES.PARTNER]: ["/portal"],

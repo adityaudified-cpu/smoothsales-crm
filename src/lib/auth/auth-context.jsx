@@ -45,6 +45,7 @@ const AuthContext = createContext({
   isLoading: true,
   pendingOtpUser: null,
   login: async () => {},
+  register: async () => {},
   verifyOtp: async () => {},
   resendOtp: async () => {},
   acceptInviteSession: () => {},
@@ -95,9 +96,16 @@ export function AuthProvider({ children }) {
         .then((me) => {
           if (!active) return;
           const mapped = mapAuthResponse(me);
-          if (mapped) persistUser(mapped);
+          if (mapped?.id) persistUser(mapped);
         })
-        .catch(() => {});
+        .catch((err) => {
+          if (!active) return;
+          // Only a definite auth failure revokes the cached session; network blips keep cached user.
+          if (err?.status === 401 || err?.status === 403) {
+            clearAuthTokens();
+            persistUser(null);
+          }
+        });
     }
     return () => { active = false; };
   }, [persistUser]);
@@ -116,6 +124,15 @@ export function AuthProvider({ children }) {
     const mapped = mapAuthResponse(res);
     persistUser(mapped);
     return { requireOtp: false, user: mapped };
+  };
+
+  /** POST /auth/register — creates a new workspace + owner account and signs in. */
+  const register = async (details) => {
+    const res = await authApi.register(details);
+    setAuthTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
+    const mapped = mapAuthResponse(res);
+    persistUser(mapped);
+    return { user: mapped };
   };
 
   const verifyOtp = async (otpCode) => {
@@ -171,6 +188,7 @@ export function AuthProvider({ children }) {
       isLoading,
       pendingOtpUser,
       login,
+      register,
       verifyOtp,
       resendOtp,
       acceptInviteSession,

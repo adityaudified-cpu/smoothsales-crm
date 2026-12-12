@@ -31,6 +31,7 @@ import {
   Bell,
   MessageCircle,
   Bot,
+  ClipboardList,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useAuth } from "@/lib/auth/auth-context";
@@ -159,12 +160,12 @@ export function Sidebar() {
             { name: "Businesses", href: "/leads/businesses" },
             { name: "Documents", href: "/leads/documents" },
             { name: "Segments & Lists", href: "/leads/segments" },
-            { name: "Distributions", href: "/leads/distributions" },
           ],
         },
         { name: "Deals & Pipeline", href: "/deals", icon: Kanban, permission: "CUSTOMERS_EDIT" },
         { name: "Follow-ups & To-dos", href: "/activities", icon: CalendarCheck, permission: "CALLS_VIEW" },
-        { name: "Forecasting", href: "/forecasting", icon: TrendingUp, permission: "MONITORING_VIEW" },
+        { name: "Activity Log", href: "/activity-log", icon: ClipboardList, permission: "CALLS_VIEW" },
+        // { name: "Forecasting", href: "/forecasting", icon: TrendingUp, permission: "MONITORING_VIEW" },
         {
           name: "WhatsApp",
           href: "/whatsapp/chat",
@@ -178,7 +179,6 @@ export function Sidebar() {
             { name: "Campaigns", href: "/whatsapp/campaigns" },
             { name: "Templates", href: "/whatsapp/templates" },
             { name: "Settings & Anti-Ban", href: "/whatsapp/settings" },
-            { name: "AI Agent", href: "/whatsapp/ai-agent" },
             { name: "Automation", href: "/whatsapp/automation" },
           ],
         },

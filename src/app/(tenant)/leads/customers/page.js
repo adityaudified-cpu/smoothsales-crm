@@ -111,6 +111,7 @@ export default function CustomersPage() {
         lastActivityAt: c.lastInteraction || c.updatedAt || c.createdAt,
         assignedTo: c.assignedStaffName ? { name: c.assignedStaffName } : null,
         source: c.sourceDetail || c.source || "",
+        createdAt: c.createdAt || null,
       }));
       setCustomers(normalized);
     } catch (err) {
@@ -178,7 +179,7 @@ export default function CustomersPage() {
   };
 
   const exportCsv = () => {
-    const cols = [["Name", (c) => c.name], ["Phone", (c) => c.phone], ["Email", (c) => c.email], ["Company", (c) => c.company], ["Owner", (c) => c.assignedTo?.name], ["Status", (c) => c.status], ["Source", (c) => c.source], ["Created", (c) => c.createdAt]];
+    const cols = [["Name", (c) => c.fullName || c.name], ["Phone", (c) => c.phone], ["Email", (c) => c.email], ["Company", (c) => c.businessName || c.company], ["Owner", (c) => c.assignedTo?.name], ["Status", (c) => c.status], ["Source", (c) => c.source], ["Created", (c) => c.createdAt]];
     const esc = (v) => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const csv = [cols.map(([h]) => h).join(","), ...filtered.map((c) => cols.map(([, get]) => esc(get(c))).join(","))].join("\n");
     const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
@@ -191,7 +192,7 @@ export default function CustomersPage() {
   };
 
   const removeCustomer = async (c) => {
-    if (!window.confirm(`Remove ${c.name || "this customer"}? Their calls, messages and history are removed from lists.`)) return;
+    if (!window.confirm(`Remove ${c.fullName || c.name || "this customer"}? Their calls, messages and history are removed from lists.`)) return;
     try {
       await customersApi.remove(c.id);
       setCustomers((prev) => prev.filter((x) => x.id !== c.id));

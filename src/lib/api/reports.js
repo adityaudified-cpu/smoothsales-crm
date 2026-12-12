@@ -1,15 +1,10 @@
 import { apiBlob, apiRequest } from "./client";
 
 export const reportsApi = {
-  // range: "7d" | "30d" | "90d"
   funnel: (range, { signal } = {}) => apiRequest("/reports/summary/funnel", { query: { range }, signal }),
   agents: (range, { signal } = {}) => apiRequest("/reports/summary/agents", { query: { range }, signal }),
   activity: (range, { signal } = {}) => apiRequest("/reports/summary/campaigns", { query: { range }, signal }),
 
-  /**
-   * Builds a CSV on the server and downloads it. type: CALL | CUSTOMER | TEAM;
-   * range: "7d" | "30d" | "90d". Only the caller (or an admin) can fetch it back.
-   */
   async exportCsv({ type, range, name }) {
     const report = await apiRequest("/reports/generate", {
       method: "POST",
