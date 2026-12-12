@@ -17,7 +17,6 @@ import {
   Phone,
   Building2,
   MapPin,
-  Plus,
   Search,
   Download,
   Users,
@@ -178,6 +177,30 @@ export default function CustomersPage() {
     window.open(`https://wa.me/${phone}`, "_blank", "noopener,noreferrer");
   };
 
+  const exportCsv = () => {
+    const cols = [["Name", (c) => c.name], ["Phone", (c) => c.phone], ["Email", (c) => c.email], ["Company", (c) => c.company], ["Owner", (c) => c.assignedTo?.name], ["Status", (c) => c.status], ["Source", (c) => c.source], ["Created", (c) => c.createdAt]];
+    const esc = (v) => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const csv = [cols.map(([h]) => h).join(","), ...filtered.map((c) => cols.map(([, get]) => esc(get(c))).join(","))].join("\n");
+    const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `customers-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast.success(`Exported ${filtered.length} customers`);
+  };
+
+  const removeCustomer = async (c) => {
+    if (!window.confirm(`Remove ${c.name || "this customer"}? Their calls, messages and history are removed from lists.`)) return;
+    try {
+      await customersApi.remove(c.id);
+      setCustomers((prev) => prev.filter((x) => x.id !== c.id));
+      toast.success("Customer removed");
+    } catch (err) {
+      toast.error(err?.message || "Could not remove the customer");
+    }
+  };
+
   const handleRowClick = (c) => {
     router.push(`/leads/customers/${c.id}`);
   };
@@ -197,13 +220,9 @@ export default function CustomersPage() {
             <RotateCw className={`h-3 w-3 ${isLoading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
-          <Button variant="outline" size="sm" className="h-7 text-xs px-2.5 gap-1.5 font-semibold rounded-lg" onClick={() => toast.success("Exporting customers...")}>
+          <Button variant="outline" size="sm" className="h-7 text-xs px-2.5 gap-1.5 font-semibold rounded-lg" onClick={exportCsv} disabled={isLoading || filtered.length === 0}>
             <Download className="h-3 w-3" />
             Export
-          </Button>
-          <Button size="sm" className="h-7 text-xs px-2.5 gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-2xs rounded-lg" onClick={() => toast.info("Add Customer — coming soon")}>
-            <Plus className="h-3 w-3" />
-            Add Customer
           </Button>
         </div>
       </div>
@@ -403,11 +422,11 @@ export default function CustomersPage() {
                               <DropdownMenuItem className="gap-2 text-xs cursor-pointer" onSelect={() => handleRowClick(c)}>
                                 <Eye className="h-3.5 w-3.5" /> View Profile
                               </DropdownMenuItem>
-                              <DropdownMenuItem className="gap-2 text-xs cursor-pointer" onSelect={(e) => { e.stopPropagation(); toast.info("Edit coming soon"); }}>
+                              <DropdownMenuItem className="gap-2 text-xs cursor-pointer" onSelect={() => handleRowClick(c)}>
                                 <Edit2 className="h-3.5 w-3.5" /> Edit
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
-                              <DropdownMenuItem className="gap-2 text-xs text-destructive focus:text-destructive cursor-pointer" onSelect={(e) => { e.stopPropagation(); toast.error("Delete coming soon"); }}>
+                              <DropdownMenuItem className="gap-2 text-xs text-destructive focus:text-destructive cursor-pointer" onSelect={() => removeCustomer(c)}>
                                 <Trash2 className="h-3.5 w-3.5" /> Remove
                               </DropdownMenuItem>
                             </DropdownMenuContent>

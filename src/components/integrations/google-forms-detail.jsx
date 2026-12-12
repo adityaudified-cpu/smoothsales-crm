@@ -1,26 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Eye, KeyRound, Plus, RefreshCw, RotateCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { usersApi } from "@/lib/api/customers";
 import {
-  createGoogleAdsIntegration, deleteGoogleAdsIntegration, getGoogleAdsEvents, getGoogleAdsMappings, getGoogleAdsStats,
-  listGoogleAdsIntegrations, regenerateGoogleAdsKey, reprocessGoogleAdsEvent, saveGoogleAdsMappings, updateGoogleAdsIntegration,
+  createGoogleAdsIntegration, deleteGoogleAdsIntegration, getGoogleAdsEvents, getGoogleAdsForms, getGoogleAdsStats,
+  listGoogleAdsIntegrations, regenerateGoogleAdsKey, reprocessGoogleAdsEvent, reprocessGoogleAdsForm, saveGoogleAdsForm, updateGoogleAdsIntegration,
 } from "@/lib/api/google-ads";
+import { cn } from "@/lib/utils";
 import { Confirm, CopyField, DetailShell, Empty, LoadError, Panel, PayloadDialog, Rows, Saving, Status, ago, when } from "./shared";
 
 const EVENT = {
   RECEIVED: ["info", "Received"], PROCESSED: ["success", "Lead created"], FAILED: ["destructive", "Failed"], TEST: ["muted", "Test"], PAUSED: ["muted", "Paused"],
 };
-const TARGETS = [["name", "Full name"], ["firstName", "First name"], ["lastName", "Last name"], ["phone", "Phone"], ["email", "Email"], ["city", "City"], ["company", "Company"], ["notes", "Notes"]];
+/** Mirrors GoogleAdsWebhookService.TARGETS. */
+const TARGET_GROUPS = [
+  ["Contact", [["name", "Full name"], ["firstName", "First name"], ["lastName", "Last name"], ["phone", "Phone"], ["email", "Email"]]],
+  ["Lead details", [["city", "City / location"], ["company", "Company"], ["message", "Message / notes"], ["budget", "Budget"]]],
+  ["Other", [["custom", "Custom field"], ["ignore", "Don't import"]]],
+];
+const TARGET_LABEL = Object.fromEntries(TARGET_GROUPS.flatMap(([, list]) => list));
+const MULTI = new Set(["custom", "ignore"]);
 const AUTO = "auto";
 
 const userName = (u) => u.fullName || [u.firstName, u.lastName].filter(Boolean).join(" ") || u.name || u.email;
@@ -99,68 +107,166 @@ function OwnerSelect({ id, users, value, onChange, disabled }) {
   );
 }
 
-function Mappings({ id }) {
-  const [state, setState] = useState("loading");
-  const [items, setItems] = useState([]);
-  const [saving, setSaving] = useState(false);
-  const load = useCallback(async () => {
-    try {
-      const list = await getGoogleAdsMappings(id);
-      setItems((list || []).map((m) => ({ ...m, formId: m.formId ?? "", fields: Object.entries(m.fieldMapping || {}) })));
-      setState("ready");
-    } catch {
-      setState("error");
-    }
-  }, [id]);
-  useEffect(() => { load(); }, [load]);
+/** One form: name it, map every question to a lead field, and re-run submissions that failed. */
+function FormMapping({ integrationId, form, captureOn, onSaved }) {
+  const initial = useMemo(() => Object.fromEntries(form.questions.map((q) => [q.columnId, q.target])), [form]);
+  const [mapping, setMapping] = useState(initial);
+  const [label, setLabel] = useState(form.label || "");
+  const [busy, setBusy] = useState(null);
+  const [extra, setExtra] = useState("");
+  useEffect(() => { setMapping(initial); setLabel(form.label || ""); }, [initial, form.label]);
 
-  const patch = (i, p) => setItems((s) => s.map((m, j) => (j === i ? { ...m, ...p } : m)));
+  const used = {};
+  Object.values(mapping).forEach((t) => { if (!MULTI.has(t)) used[t] = (used[t] || 0) + 1; });
+  const clash = Object.keys(used).some((t) => used[t] > 1);
+  const hasContact = Object.values(mapping).some((t) => t === "phone" || t === "email");
+  const dirty = label !== (form.label || "") || Object.keys(mapping).some((k) => mapping[k] !== initial[k]);
+
   const save = async () => {
-    if (items.some((m) => !String(m.formId).trim())) { toast.error("Every rule needs a form ID"); return; }
-    setSaving(true);
+    setBusy("save");
     try {
-      await saveGoogleAdsMappings(id, items.map((m) => ({
-        formId: Number(m.formId), campaignId: m.campaignId ?? null, label: m.label || null,
-        fieldMapping: Object.fromEntries(m.fields.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v])),
-      })));
-      toast.success("Field rules saved");
-      await load();
+      await saveGoogleAdsForm(integrationId, form.formId, { label: label.trim(), fieldMapping: mapping });
+      toast.success("Mapping saved. New leads from this form use it.");
+      await onSaved();
     } catch (e) {
       toast.error(e?.message || "Could not save");
     } finally {
-      setSaving(false);
+      setBusy(null);
     }
   };
+  const rerun = async () => {
+    setBusy("rerun");
+    try {
+      const r = await reprocessGoogleAdsForm(integrationId, form.formId);
+      if (r.created) toast.success(`${r.created} lead${r.created === 1 ? "" : "s"} created${r.failed ? `, ${r.failed} still failing` : ""}`);
+      else toast.error(r.failed ? `${r.failed} still failing. Open a submission to see why.` : "Nothing to re-run");
+      await onSaved();
+    } catch (e) {
+      toast.error(e?.message || "Could not re-run them");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const addQuestion = (e) => {
+    e.preventDefault();
+    const id = extra.trim();
+    if (!id || mapping[id] !== undefined) return;
+    setMapping((m) => ({ ...m, [id]: "custom" }));
+    setExtra("");
+  };
+  const questions = [...form.questions, ...Object.keys(mapping).filter((k) => !form.questions.some((q) => q.columnId === k))
+    .map((k) => ({ columnId: k, label: k, sample: null, defaultTarget: "custom" }))];
 
   return (
-    <Panel id="gmap" title="Custom questions" description="Standard answers (name, phone, email, city, company) are matched automatically. Other answers go to the lead’s notes unless you map them here."
-      action={state === "ready" && <Button size="sm" onClick={save} disabled={saving}><Saving on={saving} /> Save</Button>}>
-      {state === "loading" && <Rows count={2} />}
-      {state === "error" && <LoadError message="Could not load field rules." onRetry={load} />}
-      {state === "ready" && (
-        <div className="space-y-4">
-          {items.length === 0 && <Empty>No rules. All custom answers are saved as notes.</Empty>}
-          {items.map((m, i) => (
-            <div key={i} className="rounded-md border border-border p-3 space-y-2">
-              <div className="flex items-end gap-2">
-                <div className="flex-1 space-y-1.5"><Label htmlFor={`gm-${i}`} className="text-xs">Form ID</Label>
-                  <Input id={`gm-${i}`} inputMode="numeric" value={m.formId} onChange={(e) => patch(i, { formId: e.target.value.replace(/\D/g, "") })} className="h-8 text-xs font-mono" /></div>
-                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove form rule" onClick={() => setItems((s) => s.filter((_, j) => j !== i))}><Trash2 /></Button>
-              </div>
-              {m.fields.map(([k, v], x) => (
-                <div key={x} className="flex items-center gap-2">
-                  <Input aria-label="Question or column ID" value={k} onChange={(e) => patch(i, { fields: m.fields.map((p, y) => (y === x ? [e.target.value, p[1]] : p)) })} placeholder="Question or column ID" className="h-8 text-xs" />
-                  <Select value={v} onValueChange={(nv) => patch(i, { fields: m.fields.map((p, y) => (y === x ? [p[0], nv] : p)) })}>
-                    <SelectTrigger className="h-8 w-32 shrink-0 text-xs" aria-label="Lead field"><SelectValue /></SelectTrigger>
-                    <SelectContent>{TARGETS.map(([t, l]) => <SelectItem key={t} value={t}>{l}</SelectItem>)}</SelectContent>
-                  </Select>
-                  <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Remove field" onClick={() => patch(i, { fields: m.fields.filter((_, y) => y !== x) })}><Trash2 /></Button>
+    <div className="space-y-3">
+      <div className="space-y-1.5 max-w-sm">
+        <Label htmlFor={`gfl-${form.formId}`} className="text-xs">Form name in the CRM (optional)</Label>
+        <Input id={`gfl-${form.formId}`} value={label} maxLength={255} onChange={(e) => setLabel(e.target.value)} placeholder={`Form ${form.formId}`} className="h-8 text-sm" />
+      </div>
+      {questions.length === 0 ? <Empty>No answers recorded for this form yet. Send a test lead from Google Ads to see its questions.</Empty> : (
+        <ul className="divide-y divide-border rounded-lg border border-border">
+          {questions.map((q) => {
+            const target = mapping[q.columnId] || q.defaultTarget;
+            const bad = !MULTI.has(target) && used[target] > 1;
+            return (
+              <li key={q.columnId} className="grid grid-cols-1 items-center gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_12rem]">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-foreground" title={q.label}>{q.label}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    <span className="font-mono">{q.columnId}</span>{q.sample ? <> · <span title={q.sample}>{q.sample}</span></> : null}
+                  </p>
                 </div>
-              ))}
-              <Button type="button" variant="outline" size="sm" onClick={() => patch(i, { fields: [...m.fields, ["", "notes"]] })}><Plus /> Add field</Button>
-            </div>
+                <div>
+                  <Select value={target} onValueChange={(v) => setMapping((m) => ({ ...m, [q.columnId]: v }))}>
+                    <SelectTrigger className={cn("h-8 text-xs", bad && "border-destructive")} aria-label={`Lead field for ${q.label}`} aria-invalid={bad || undefined}>
+                      <SelectValue>{TARGET_LABEL[target] || target}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TARGET_GROUPS.map(([group, list], gi) => (
+                        <SelectGroup key={group}>
+                          {gi > 0 && <SelectSeparator />}
+                          <SelectLabel className="text-2xs text-muted-foreground">{group}</SelectLabel>
+                          {list.map(([v, l]) => <SelectItem key={v} value={v} className="text-xs">{l}</SelectItem>)}
+                        </SelectGroup>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {bad && <p className="mt-1 text-2xs text-destructive">Used by another question</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <form onSubmit={addQuestion} className="flex max-w-sm items-end gap-2">
+        <div className="flex-1 space-y-1.5">
+          <Label htmlFor={`gfq-${form.formId}`} className="text-xs">Question not listed yet</Label>
+          <Input id={`gfq-${form.formId}`} value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Column ID, e.g. SERVICE_NEEDED" className="h-8 font-mono text-xs" />
+        </div>
+        <Button type="submit" variant="outline" size="sm" disabled={!extra.trim()}><Plus /> Add</Button>
+      </form>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <p className="text-xs text-muted-foreground">
+          {!hasContact ? "Map a question to Phone or Email. A lead needs at least one." : "Custom fields are saved on the lead under the question’s name."}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {form.failed > 0 && (
+            <Button variant="outline" size="sm" onClick={rerun} disabled={!!busy || dirty || !captureOn} title={dirty ? "Save the mapping first" : !captureOn ? "Turn lead capture on first" : undefined}>
+              {busy === "rerun" ? <Saving on /> : <RotateCw />} Create {form.failed} failed lead{form.failed === 1 ? "" : "s"}
+            </Button>
+          )}
+          <Button size="sm" onClick={save} disabled={!!busy || !dirty || clash || !hasContact}><Saving on={busy === "save"} /> Save mapping</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Forms({ id, captureOn }) {
+  const [state, setState] = useState("loading");
+  const [forms, setForms] = useState([]);
+  const [open, setOpen] = useState(null);
+  const load = useCallback(async () => {
+    try {
+      const list = await getGoogleAdsForms(id);
+      setForms(Array.isArray(list) ? list : []);
+      setState("ready");
+    } catch {
+      setState((s) => (s === "ready" ? s : "error"));
+    }
+  }, [id]);
+  useEffect(() => { load(); }, [load]);
+  const current = open ?? forms[0]?.formId;
+
+  return (
+    <Panel id="gmap" title="Field mapping"
+      description="Every lead form that sent a lead or a test shows up here with its questions. Standard questions are matched automatically; choose where the rest go."
+      action={<Button variant="outline" size="icon" className="h-8 w-8" aria-label="Refresh forms" onClick={load}><RefreshCw /></Button>}>
+      {state === "loading" && <Rows count={3} />}
+      {state === "error" && <LoadError message="Could not load forms." onRetry={load} />}
+      {state === "ready" && forms.length === 0 && (
+        <Empty>No form yet. In Google Ads open the lead form, paste the webhook URL and key, and press “Send test data”. The form and its questions appear here.</Empty>
+      )}
+      {state === "ready" && forms.length > 0 && (
+        <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+          <ul className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible" aria-label="Lead forms">
+            {forms.map((f) => (
+              <li key={f.formId} className="shrink-0">
+                <button type="button" onClick={() => setOpen(f.formId)} aria-current={current === f.formId ? "true" : undefined}
+                  className={cn("w-full rounded-md border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    current === f.formId ? "border-primary bg-accent" : "border-border hover:bg-muted/40")}>
+                  <span className="block truncate text-sm font-medium text-foreground">{f.label || `Form ${f.formId}`}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {f.leads} lead{f.leads === 1 ? "" : "s"}{f.failed ? ` · ${f.failed} failed` : ""}{f.lastSeenAt ? ` · ${ago(f.lastSeenAt)}` : ""}
+                  </span>
+                  <span className="mt-1 block"><Status tone={f.mapped ? "success" : "muted"}>{f.mapped ? "Mapped" : "Default mapping"}</Status></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {forms.filter((f) => f.formId === current).map((f) => (
+            <FormMapping key={f.formId} integrationId={id} form={f} captureOn={captureOn} onSaved={load} />
           ))}
-          <Button type="button" variant="outline" size="sm" onClick={() => setItems((s) => [...s, { formId: "", fields: [["", "notes"]] }])}><Plus /> Add form</Button>
         </div>
       )}
     </Panel>
@@ -313,8 +419,8 @@ function Account({ item, users, onChanged, onKey }) {
           </div>
         </div>
       </Panel>
+      <Forms key={`m-${item.id}`} id={item.id} captureOn={item.status === "ACTIVE"} />
       <Events key={`e-${item.id}`} id={item.id} onChanged={loadStats} />
-      <Mappings key={`m-${item.id}`} id={item.id} />
     </div>
   );
 }

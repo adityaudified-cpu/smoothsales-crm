@@ -1,5 +1,5 @@
 // Leads / Customers endpoints of the SmoothSales backend. One function per endpoint.
-import { apiRequest, unwrapPage } from "./client";
+import { apiBlob, apiRequest, unwrapPage } from "./client";
 
 export const customersApi = {
   // GET /customers — role-scoped list (Spring pageable: page, size, sort="createdAt,desc")
@@ -67,7 +67,20 @@ export const remindersApi = {
 };
 
 export const documentsApi = {
+  /** Newest documents (up to 500) on leads the user can see. */
+  list: () => apiRequest("/documents"),
   forCustomer: (customerId) => apiRequest(`/documents/customer/${customerId}`),
+  /** Attach a file (≤ 10 MB) to a lead → DocumentResponse. */
+  upload: (customerId, file, { category, description } = {}) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (category) form.append("category", category);
+    if (description) form.append("description", description);
+    return apiRequest(`/documents/customer/${customerId}/upload`, { method: "POST", body: form });
+  },
+  /** The file as a Blob (caller makes and revokes object URLs). */
+  content: (id, { signal } = {}) => apiBlob(`/documents/${id}/content`, { signal }),
+  remove: (id) => apiRequest(`/documents/${id}`, { method: "DELETE" }),
   // DocumentRequest: { customerId, fileName, fileType, fileSizeBytes, storageKey, description, category }
   create: (body) => apiRequest("/documents", { method: "POST", body }),
 };

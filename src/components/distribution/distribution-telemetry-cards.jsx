@@ -11,7 +11,6 @@ export function DistributionTelemetryCards({
   onSelectFilter = () => {},
   unassignedCount = 0,
   assignedCount = 0,
-  activeRulesCount = 3,
 }) {
   const totalLeads = leads.length;
   const assignedPct = totalLeads > 0 ? Math.round((assignedCount / totalLeads) * 100) : 0;
@@ -132,14 +131,10 @@ export function DistributionTelemetryCards({
             </span>
             <span className="text-base font-bold text-foreground">Round Robin</span>
           </div>
-          <span className="rounded-full bg-blue-100 dark:bg-blue-950/60 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300">
-            ⚡ 0.8s SLA
-          </span>
         </div>
 
         <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
           <span>{availableReps}/{reps.length} reps available</span>
-          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{activeRulesCount} rules live</span>
         </div>
       </div>
     </div>

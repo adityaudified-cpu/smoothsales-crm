@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useAuth } from "@/lib/auth/auth-context";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -17,10 +18,30 @@ export default function SignupPage() {
   const [phone, setPhone] = useState("+91 ");
   const [password, setPassword] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const { register } = useAuth();
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    router.push("/welcome");
+    setError("");
+    if (password.length < 8) { setError("Password must be at least 8 characters."); return; }
+    if (!agreed) { setError("Please accept the Terms of Service and Privacy Policy."); return; }
+    const cleanPhone = phone.trim() === "+91" ? "" : phone.trim();
+    setSubmitting(true);
+    try {
+      await register({
+        companyName: businessName.trim(),
+        fullName: fullName.trim(),
+        email: email.trim(),
+        phone: cleanPhone,
+        password,
+      });
+      router.replace("/dashboard");
+    } catch (err) {
+      setError(err?.errors ? Object.values(err.errors).join(" ") : err?.message || "Could not create your workspace. Try again.");
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -89,6 +110,7 @@ export default function SignupPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@company.com"
+              autoComplete="email"
               required
               className="h-8 text-xs bg-background"
             />
@@ -103,7 +125,7 @@ export default function SignupPage() {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+91 98765 43210"
-              required
+              autoComplete="tel"
               className="h-8 text-xs bg-background font-mono tabular-nums"
             />
           </div>
@@ -118,6 +140,8 @@ export default function SignupPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 8 characters"
+              minLength={8}
+              autoComplete="new-password"
               required
               className="h-8 text-xs bg-background"
             />
@@ -135,15 +159,25 @@ export default function SignupPage() {
               htmlFor="terms"
               className="text-[11px] text-muted-foreground leading-tight cursor-pointer font-normal"
             >
-              I agree to the Terms of Service and Privacy Policy.
+              I agree to the{" "}
+              <Link href="/terms" target="_blank" className="text-primary underline-offset-2 hover:underline">Terms of Service</Link>{" "}
+              and{" "}
+              <Link href="/privacy" target="_blank" className="text-primary underline-offset-2 hover:underline">Privacy Policy</Link>.
             </Label>
           </div>
 
+          {error && (
+            <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+              {error}
+            </p>
+          )}
+
           <Button
             type="submit"
+            disabled={submitting}
             className="w-full h-9 text-xs bg-primary text-primary-foreground hover:bg-primary/90 font-medium mt-2"
           >
-            Start Free Trial
+            {submitting ? "Creating your workspace…" : "Start Free Trial"}
           </Button>
         </form>
 

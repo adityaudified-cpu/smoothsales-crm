@@ -22,6 +22,25 @@ export const CONVERSION_STATUS = {
 };
 const STATUS = CONVERSION_STATUS;
 
+/** Google processes an accepted upload later; this is how it went. */
+export const PROVIDER_STATUS = {
+  PROCESSING: ["info", "Google is processing"],
+  SUCCESS: ["success", "Google matched it"],
+  PARTIAL_SUCCESS: ["warning", "Partly matched"],
+  FAILED: ["destructive", "Google could not use it"],
+};
+
+export function ProviderStatus({ event }) {
+  if (event?.destination !== "GOOGLE" || event?.status !== "SENT") return null;
+  const [tone, label] = PROVIDER_STATUS[event.providerStatus] || ["muted", "Result due ~30 min after upload"];
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 text-xs">
+      <Status tone={tone}>{label}</Status>
+      {event.providerDetail && <span className="text-muted-foreground break-words">{event.providerDetail}</span>}
+    </span>
+  );
+}
+
 /** Plain-language names for the identifiers Meta / Google match a lead on. */
 export const MATCH_KEY_LABELS = {
   lead_id: "Meta lead ID",
@@ -89,6 +108,13 @@ export function ConversionDetailDialog({ event, platform, onClose }) {
                 </div>
               ))}
             </dl>
+            {event.destination === "GOOGLE" && event.status === "SENT" && (
+              <div className="space-y-1">
+                <p className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">Google processing</p>
+                <ProviderStatus event={event} />
+                {event.providerCheckedAt && <p className="text-2xs text-muted-foreground">Checked {when(event.providerCheckedAt)}</p>}
+              </div>
+            )}
             {event.error && (
               <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-foreground break-words">
                 {event.error}
@@ -226,6 +252,7 @@ export function ConversionLog({ destination, platform }) {
                         {e.status === "FAILED" && e.nextAttemptAt && ` · next try ${new Date(e.nextAttemptAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
                       </p>
                       {e.error && <p className="text-xs text-foreground break-words">{e.error}</p>}
+                      <ProviderStatus event={e} />
                       <MatchKeys keys={e.matchKeys} />
                     </div>
                     <div className="flex items-center gap-1.5">

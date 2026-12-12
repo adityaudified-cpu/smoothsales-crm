@@ -11,7 +11,11 @@ export const authApi = {
 
   // POST /auth/refresh
   refresh: (refreshToken) =>
-    apiRequest("/auth/refresh", { query: { refreshToken }, method: "POST" }),
+    apiRequest("/auth/refresh", { method: "POST", body: { refreshToken } }),
+
+  // POST /auth/register — creates a workspace and its first admin; returns tokens
+  register: ({ companyName, fullName, email, phone, password }) =>
+    apiRequest("/auth/register", { method: "POST", body: { companyName, fullName, email, phone, password } }),
 
   // POST /auth/forgot-password
   forgotPassword: (email) =>

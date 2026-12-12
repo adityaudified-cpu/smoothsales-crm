@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import Link from "next/link";
-import { GitBranch, History, Share2, SortAsc } from "lucide-react";
+import { History, Share2, SortAsc } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLeads } from "@/lib/hooks/use-leads";
 import { usePersistedState } from "@/lib/hooks/use-persisted-state";
@@ -16,7 +15,6 @@ import { useTeamMembers } from "@/lib/hooks/use-team-members";
 import { toast } from "sonner";
 import { LeadsPageHeader } from "@/components/leads/leads-page-header";
 import { DistributionTelemetryCards } from "@/components/distribution/distribution-telemetry-cards";
-import { ActiveRulesPreview } from "@/components/distribution/active-rules-preview";
 import { RepWorkloadTable } from "@/components/distribution/rep-workload-table";
 import { UnassignedTriageQueue } from "@/components/distribution/unassigned-triage-queue";
 import { AllAssignmentsTable } from "@/components/distribution/all-assignments-table";
@@ -130,12 +128,6 @@ export default function LeadDistributionsPage() {
     (r) => r.status === "Available" && r.inRotation && r.open < r.capacity
   );
 
-  // Persisted distribution rules (same key as distribution-rules page)
-  const [rules] = usePersistedState(
-    "smoothsales_distribution_rules_v1",
-    []
-  );
-  const activeRules = (rules || []).filter((r) => r.active);
 
   // ── Helpers ──────────────────────────────────────────────────────────────
   const ownerPayload = (rep) => ({
@@ -335,17 +327,6 @@ export default function LeadDistributionsPage() {
             </span>
           )}
         </Button>
-        <Button asChild size="sm" variant="outline" className="h-8 gap-1.5 text-xs font-medium">
-          <Link href="/distribution-rules">
-            <GitBranch className="h-3.5 w-3.5" />
-            Routing Rules
-            {activeRules.length > 0 && (
-              <span className="ml-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 px-1.5 text-[10px] font-bold">
-                {activeRules.length}
-              </span>
-            )}
-          </Link>
-        </Button>
       </LeadsPageHeader>
 
       {/* KPI Telemetry Cards */}
@@ -356,11 +337,7 @@ export default function LeadDistributionsPage() {
         onSelectFilter={setTelemetryFilter}
         unassignedCount={unassigned.length}
         assignedCount={assignedCount}
-        activeRulesCount={activeRules.length}
       />
-
-      {/* Active Routing Rules Preview */}
-      <ActiveRulesPreview rules={rules || []} />
 
       {/* Rep Workload & Capacity */}
       <RepWorkloadTable

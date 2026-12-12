@@ -37,6 +37,8 @@ export default function CampaignDetailPage() {
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMsgs, setIsLoadingMsgs] = useState(false);
+  const [msgsError, setMsgsError] = useState("");
+  const [msgsReload, setMsgsReload] = useState(0);
 
   const campaignId = useMemo(() => decodeId(encodedId), [encodedId]);
 
@@ -80,6 +82,7 @@ export default function CampaignDetailPage() {
   useEffect(() => {
     if (!campaignId || !isApiMode()) return;
     setIsLoadingMsgs(true);
+    setMsgsError("");
     whatsappCampaignsApi.getMessages(campaignId, { size: 200 })
       .then((data) => {
         const items = Array.isArray(data) ? data : (data?.items || data?.content || []);
@@ -96,9 +99,9 @@ export default function CampaignDetailPage() {
           failReason: m.failureReason || null,
         })));
       })
-      .catch(() => {})
+      .catch((e) => setMsgsError(e?.message || "Could not load the recipients"))
       .finally(() => setIsLoadingMsgs(false));
-  }, [campaignId]);
+  }, [campaignId, msgsReload]);
 
   const contacts = useMemo(() => messages.filter((c) => {
     const q = contactSearch.toLowerCase();
@@ -272,7 +275,14 @@ export default function CampaignDetailPage() {
                       <td colSpan={10} className="px-4 py-10 text-center">
                         <div className="flex flex-col items-center gap-2 text-muted-foreground">
                           <Users className="h-6 w-6 opacity-25" />
-                          <p className="text-xs font-medium">{messages.length === 0 ? "No messages sent yet" : "No contacts match your filter"}</p>
+                          {msgsError ? (
+                            <>
+                              <p role="alert" className="text-xs font-medium text-foreground">{msgsError}</p>
+                              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setMsgsReload((n) => n + 1)}>Retry</Button>
+                            </>
+                          ) : (
+                            <p className="text-xs font-medium">{isLoadingMsgs ? "Loading recipients…" : messages.length === 0 ? "No messages sent yet" : "No contacts match your filter"}</p>
+                          )}
                         </div>
                       </td>
                     </tr>

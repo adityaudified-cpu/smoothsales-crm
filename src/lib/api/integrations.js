@@ -5,6 +5,11 @@ import { apiRequest } from "./client";
  * Interacts with backend /integrations and /webhooks endpoints
  */
 
+/** What the backend offers: kind, availability and the credential fields of each integration. */
+export async function getIntegrationCatalog() {
+  return apiRequest("/integrations/catalog");
+}
+
 export async function listIntegrations() {
   return apiRequest("/integrations");
 }

@@ -1,45 +1,87 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDownToLine, Eye, FileAudio, FileImage, FileSpreadsheet, FileText, HardDrive, Search, Trash2, UploadCloud, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useLeads } from "@/lib/hooks/use-leads";
-import { addLeadDocument, deleteLeadDocument, documentKind, downloadLeadDocument, formatFileSize, listLeadDocuments } from "@/lib/document-store";
-import { DOCUMENT_CATEGORIES } from "@/lib/leads-workspace";
-import { DocumentPreviewDialog } from "@/components/leads/document-preview-dialog";
-import { cn } from "@/lib/utils";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownToLine, Eye, FileText, Search, Trash2, UploadCloud, X } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { LeadsPageHeader } from "@/components/leads/leads-page-header";
+import { DOC_ICON, DocumentPreview, downloadDocument, fileSize, previewable } from "@/components/leads/detail/lead-documents-card";
+import { PanelError, ago, stamp } from "@/components/leads/detail/lead-detail-ui";
+import { customersApi, documentsApi } from "@/lib/api/customers";
+import { encodeLeadId } from "@/lib/lead-id-codec";
+import { cn } from "@/lib/utils";
 
-
-const MAX_SIZE = 25 * 1024 * 1024;
-const ACCEPT = ".pdf,.dwg,.dxf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv,.docx,.doc,.pptx,.txt,.zip,.webm,.mp3,.m4a,.wav";
+const MAX_SIZE = 10 * 1024 * 1024;
+const CATEGORIES = ["Quotation", "Agreement", "KYC", "Receipt", "Floor plan", "Photo", "Voice note", "Other"];
 const SORTS = { newest: "Newest first", oldest: "Oldest first", name: "Name A–Z", size: "Largest first" };
 
-const CATEGORY_STYLES = {
-  Quotation: "bg-amber-500/10 text-amber-700 border-amber-500/20 dark:text-amber-300",
-  Floorplan: "bg-indigo-500/10 text-indigo-700 border-indigo-500/20 dark:text-indigo-300",
-  KYC: "bg-rose-500/10 text-rose-700 border-rose-500/20 dark:text-rose-300",
-  Receipt: "bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-300",
-  Agreement: "bg-sky-500/10 text-sky-700 border-sky-500/20 dark:text-sky-300",
-  "Voice Note": "bg-purple-500/10 text-purple-700 border-purple-500/20 dark:text-purple-300",
-  Other: "bg-muted text-muted-foreground border-border",
-};
+/** Finds a lead by name, phone or company on the server. */
+function LeadPicker({ value, onChange }) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) { setResults([]); return undefined; }
+    setSearching(true);
+    const t = setTimeout(() => {
+      customersApi.search(q, { size: 8 })
+        .then((r) => setResults(r.items || []))
+        .catch(() => setResults([]))
+        .finally(() => setSearching(false));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [query]);
 
-function FileIcon({ document }) {
-  const kind = documentKind(document);
-  if (kind === "image") return <FileImage className="h-4 w-4 shrink-0 text-indigo-500" />;
-  if (kind === "audio") return <FileAudio className="h-4 w-4 shrink-0 text-purple-500" />;
-  if (/\.(xlsx?|csv)$/i.test(document.filename)) return <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />;
-  return <FileText className="h-4 w-4 shrink-0 text-primary" />;
+  if (value) {
+    return (
+      <div className="flex h-9 items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-[13px]">
+        <span className="truncate">{value.name}{value.phone && <span className="text-muted-foreground"> · {value.phone}</span>}</span>
+        <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={() => onChange(null)} aria-label="Choose another lead"><X className="h-3.5 w-3.5" aria-hidden /></Button>
+      </div>
+    );
+  }
+  return (
+    <div className="relative">
+      <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden />
+      <Input id="doc-lead" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, phone or company" className="h-9 pl-8 text-[13px]"
+        role="combobox" aria-expanded={results.length > 0} aria-controls="doc-lead-results" autoComplete="off" />
+      {query.trim().length >= 2 && (
+        <ul id="doc-lead-results" role="listbox" className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border bg-popover p-1 shadow-overlay">
+          {searching && <li className="px-2 py-1.5 text-xs text-muted-foreground">Searching…</li>}
+          {!searching && results.length === 0 && <li className="px-2 py-1.5 text-xs text-muted-foreground">No lead matches “{query.trim()}”.</li>}
+          {results.map((c) => {
+            const name = c.fullName || `${c.firstName || ""} ${c.lastName || ""}`.trim() || "Unnamed lead";
+            return (
+              <li key={c.id} role="option" aria-selected={false}>
+                <button type="button" onClick={() => { onChange({ id: String(c.id), name, phone: c.phone }); setQuery(""); }}
+                  className="flex w-full flex-col items-start rounded-sm px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
+                  <span className="text-[13px] text-foreground">{name}</span>
+                  <span className="text-[11px] text-muted-foreground">{[c.phone, c.company].filter(Boolean).join(" · ")}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 export default function LeadDocumentsPage() {
-  const { data: leads } = useLeads();
   const [documents, setDocuments] = useState([]);
-  const [leadId, setLeadId] = useState("");
-  const [leadQuery, setLeadQuery] = useState("");
+  const [state, setState] = useState("loading");
+  const [error, setError] = useState("");
+  const [lead, setLead] = useState(null);
   const [category, setCategory] = useState("Quotation");
   const [pendingFiles, setPendingFiles] = useState([]);
   const [dragOver, setDragOver] = useState(false);
@@ -47,163 +89,217 @@ export default function LeadDocumentsPage() {
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [sort, setSort] = useState("newest");
-  const [previewDocument, setPreviewDocument] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [confirm, setConfirm] = useState(null);
   const inputRef = useRef(null);
-  const leadMap = useMemo(() => new Map(leads.map((lead) => [String(lead.id), lead])), [leads]);
 
-  const leadOptions = useMemo(() => {
-    const q = leadQuery.toLowerCase().trim();
-    return leads.filter((lead) => !q || `${lead.lead_name || lead.name} ${lead.mobile_number || ""} ${lead.business || ""}`.toLowerCase().includes(q)).slice(0, 200);
-  }, [leads, leadQuery]);
-
-  const loadDocuments = useCallback(async () => {
+  const load = useCallback(async () => {
     try {
-      setDocuments((await listLeadDocuments()) || []);
-    } catch (error) {
-      toast.error("Could not load documents", { description: error.message });
+      const res = await documentsApi.list();
+      setDocuments(Array.isArray(res) ? res : res?.content || []);
+      setState("ready");
+    } catch (e) {
+      setError(e?.message || "Could not load documents");
+      setState("error");
     }
   }, []);
-  useEffect(() => { loadDocuments(); }, [loadDocuments]);
+  useEffect(() => { load(); }, [load]);
 
   const queueFiles = (fileList) => {
     const files = [...(fileList || [])];
-    const tooLarge = files.filter((file) => file.size > MAX_SIZE);
-    if (tooLarge.length) toast.error(`${tooLarge.length} file(s) skipped`, { description: "Maximum file size is 25MB." });
-    setPendingFiles((current) => [...current, ...files.filter((file) => file.size <= MAX_SIZE)]);
+    const tooLarge = files.filter((f) => f.size > MAX_SIZE);
+    if (tooLarge.length) toast.error(`${tooLarge.length} file${tooLarge.length === 1 ? "" : "s"} skipped`, { description: "Files can be at most 10 MB." });
+    setPendingFiles((current) => [...current, ...files.filter((f) => f.size > 0 && f.size <= MAX_SIZE)]);
   };
 
   const upload = async () => {
-    if (!leadId) return toast.error("Choose a lead to link these documents to");
+    if (!lead) return toast.error("Choose the lead these files belong to");
     if (!pendingFiles.length) return toast.error("Add at least one file");
     setBusy(true);
-    const lead = leadMap.get(String(leadId));
-    try {
-      for (const file of pendingFiles) {
-        await addLeadDocument({
-          id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-          leadId: String(leadId),
-          leadName: lead?.lead_name || lead?.name || "Unknown lead",
-          category,
-          filename: file.name,
-          mimeType: file.type || "application/octet-stream",
-          size: file.size,
-          uploadedAt: new Date().toISOString(),
-          blob: file,
-        });
+    let saved = 0;
+    const failed = [];
+    for (const file of pendingFiles) {
+      try {
+        await documentsApi.upload(lead.id, file, { category });
+        saved += 1;
+      } catch (e) {
+        failed.push(file);
+        toast.error(`${file.name} was not uploaded`, { description: e?.message });
       }
-      toast.success(`${pendingFiles.length} document${pendingFiles.length === 1 ? "" : "s"} linked to ${lead?.lead_name || "lead"}`);
-      setPendingFiles([]);
-      await loadDocuments();
-    } catch (error) {
-      toast.error("Document could not be saved", { description: error.message });
-    } finally {
-      setBusy(false);
-      if (inputRef.current) inputRef.current.value = "";
+    }
+    setPendingFiles(failed);
+    setBusy(false);
+    if (saved) {
+      toast.success(`${saved} file${saved === 1 ? "" : "s"} attached to ${lead.name}`);
+      await load();
     }
   };
 
-  const remove = async (document) => {
-    if (!window.confirm(`Delete “${document.filename}”?`)) return;
+  const remove = async () => {
+    const doc = confirm;
+    setConfirm(null);
     try {
-      await deleteLeadDocument(document.id);
-      setDocuments((current) => current.filter((item) => item.id !== document.id));
-      toast.success("Document deleted");
-    } catch (error) {
-      toast.error("Could not delete document", { description: error.message });
+      await documentsApi.remove(doc.id);
+      setDocuments((current) => current.filter((d) => d.id !== doc.id));
+      toast.success(`${doc.fileName} deleted`);
+    } catch (e) {
+      toast.error("Could not delete", { description: e?.message });
     }
   };
 
-  const download = (document) => { if (!downloadLeadDocument(document)) toast.error("This saved document has no file data"); };
-
-  const categoryCounts = useMemo(() => documents.reduce((counts, document) => {
-    const key = document.category || "Other";
-    counts[key] = (counts[key] || 0) + 1;
-    return counts;
+  const counts = useMemo(() => documents.reduce((acc, d) => {
+    const key = d.category || "Other";
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
   }, {}), [documents]);
+  const categories = useMemo(() => ["All", ...new Set([...CATEGORIES, ...Object.keys(counts)])], [counts]);
 
-  const visibleDocuments = useMemo(() => {
+  const visible = useMemo(() => {
     const q = query.toLowerCase().trim();
-    const list = documents.filter((document) => (categoryFilter === "All" || (document.category || "Other") === categoryFilter) && `${document.filename} ${document.leadName}`.toLowerCase().includes(q));
+    const list = documents.filter((d) => (categoryFilter === "All" || (d.category || "Other") === categoryFilter)
+      && `${d.fileName} ${d.customerName || ""} ${d.uploadedByName || ""}`.toLowerCase().includes(q));
     const sorters = {
-      newest: (a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt),
-      oldest: (a, b) => new Date(a.uploadedAt) - new Date(b.uploadedAt),
-      name: (a, b) => a.filename.localeCompare(b.filename),
-      size: (a, b) => b.size - a.size,
+      newest: (a, b) => new Date(b.createdAt) - new Date(a.createdAt),
+      oldest: (a, b) => new Date(a.createdAt) - new Date(b.createdAt),
+      name: (a, b) => a.fileName.localeCompare(b.fileName),
+      size: (a, b) => (b.fileSizeBytes || 0) - (a.fileSizeBytes || 0),
     };
-    return list.sort(sorters[sort]);
+    return [...list].sort(sorters[sort]);
   }, [documents, query, categoryFilter, sort]);
-
-  const totalSize = documents.reduce((sum, document) => sum + (document.size || 0), 0);
 
   return (
     <div className="flex w-full flex-col gap-4 pb-10">
-      <LeadsPageHeader icon={FileText} title="Lead Documents & Attachments" subtitle="Floorplans, quotations, KYC and receipts linked to each lead.">
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground"><HardDrive className="h-3.5 w-3.5" />{documents.length} files · {formatFileSize(totalSize)}</span>
+      <LeadsPageHeader icon={FileText} title="Lead documents" subtitle="Quotes, agreements, KYC and photos attached to your leads.">
+        {state === "ready" && <span className="rounded-md border border-border px-2 py-1 text-[11px] tabular-nums text-muted-foreground">{documents.length} file{documents.length === 1 ? "" : "s"}</span>}
       </LeadsPageHeader>
 
-      <section className="grid gap-3 rounded-xl border border-border bg-card p-4 lg:grid-cols-[minmax(240px,1fr)_minmax(280px,1.4fr)]">
+      <section aria-label="Upload documents" className="grid gap-4 rounded-lg border border-border bg-card p-4 lg:grid-cols-[minmax(240px,1fr)_minmax(280px,1.4fr)]">
         <div className="space-y-3">
-          <label className="flex flex-col gap-1 text-xs font-medium">Attach to lead
-            <div className="relative"><Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" /><input value={leadQuery} onChange={(event) => setLeadQuery(event.target.value)} placeholder="Search lead name, phone or company" className="h-9 w-full rounded-md border border-input bg-background pl-8 pr-2 text-xs" /></div>
-            <select className="h-9 rounded-md border border-input bg-background px-2 text-xs" value={leadId} onChange={(event) => setLeadId(event.target.value)}><option value="">Choose a lead… ({leadOptions.length})</option>{leadOptions.map((lead) => <option key={lead.id} value={lead.id}>{lead.lead_name || lead.name}{lead.mobile_number ? ` · ${lead.mobile_number}` : ""}</option>)}</select>
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-medium">Category
-            <select className="h-9 rounded-md border border-input bg-background px-2 text-xs" value={category} onChange={(event) => setCategory(event.target.value)}>{DOCUMENT_CATEGORIES.map((value) => <option key={value}>{value}</option>)}</select>
-          </label>
+          <div className="space-y-1">
+            <Label htmlFor="doc-lead" className="text-xs">Lead</Label>
+            <LeadPicker value={lead} onChange={setLead} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="doc-category" className="text-xs">Type</Label>
+            <Select value={category} onValueChange={setCategory}>
+              <SelectTrigger id="doc-category" className="h-9 text-[13px]"><SelectValue /></SelectTrigger>
+              <SelectContent>{CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
         </div>
         <div className="flex flex-col gap-2">
-          <div
-            role="button"
-            tabIndex={0}
-            onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") inputRef.current?.click(); }}
+          <button
+            type="button"
             onClick={() => inputRef.current?.click()}
-            onDragOver={(event) => { event.preventDefault(); setDragOver(true); }}
+            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
-            onDrop={(event) => { event.preventDefault(); setDragOver(false); queueFiles(event.dataTransfer.files); }}
-            className={cn("flex min-h-[110px] flex-1 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-4 text-center transition-colors", dragOver ? "border-primary bg-primary/5" : "border-border hover:border-primary/50")}
+            onDrop={(e) => { e.preventDefault(); setDragOver(false); queueFiles(e.dataTransfer.files); }}
+            className={cn(
+              "flex min-h-[112px] flex-1 flex-col items-center justify-center rounded-md border-2 border-dashed p-4 text-center transition-colors",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              dragOver ? "border-primary bg-accent" : "border-border hover:border-primary/60",
+            )}
           >
-            <UploadCloud className="mb-1 h-6 w-6 text-muted-foreground" />
-            <p className="text-xs text-muted-foreground">Drop files here or <span className="font-semibold text-primary">browse</span></p>
-            <p className="text-[10.5px] text-muted-foreground">PDF, DWG, images, Office files, audio · up to 25MB each</p>
-            <input ref={inputRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={(event) => { queueFiles(event.target.files); event.target.value = ""; }} />
-          </div>
-          {pendingFiles.length > 0 && <div className="flex flex-wrap gap-1.5">{pendingFiles.map((file, index) => <span key={`${file.name}-${index}`} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px]">{file.name}<span className="text-muted-foreground">{formatFileSize(file.size)}</span><button type="button" aria-label={`Remove ${file.name}`} onClick={() => setPendingFiles((current) => current.filter((_, i) => i !== index))} className="text-muted-foreground hover:text-foreground"><X className="h-3 w-3" /></button></span>)}</div>}
-          <Button type="button" size="sm" className="h-9 gap-1.5 self-end text-xs" disabled={busy || !leadId || !pendingFiles.length} onClick={upload}><UploadCloud className="h-3.5 w-3.5" />{busy ? "Uploading…" : `Upload ${pendingFiles.length || ""} Document${pendingFiles.length === 1 ? "" : "s"}`}</Button>
+            <UploadCloud className="mb-1 h-6 w-6 text-muted-foreground" aria-hidden />
+            <span className="text-[13px] text-muted-foreground">Drop files here or <span className="font-medium text-primary">browse</span></span>
+            <span className="text-[11px] text-muted-foreground">PDF, images, Office files, audio · up to 10 MB each</span>
+          </button>
+          <input ref={inputRef} type="file" multiple className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { queueFiles(e.target.files); e.target.value = ""; }} />
+          {pendingFiles.length > 0 && (
+            <ul className="flex flex-wrap gap-1.5" aria-label="Files to upload">
+              {pendingFiles.map((file, index) => (
+                <li key={`${file.name}-${index}`} className="inline-flex items-center gap-1 rounded-sm border border-border bg-muted/40 py-0.5 pl-2 pr-0.5 text-[11px]">
+                  {file.name}<span className="text-muted-foreground">{fileSize(file.size)}</span>
+                  <Button type="button" size="icon" variant="ghost" className="h-6 w-6" aria-label={`Remove ${file.name}`}
+                    onClick={() => setPendingFiles((current) => current.filter((_, i) => i !== index))}><X className="h-3 w-3" aria-hidden /></Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button type="button" size="sm" className="h-9 gap-1.5 self-end" disabled={busy || !lead || !pendingFiles.length} onClick={upload}>
+            <UploadCloud className="h-4 w-4" aria-hidden />
+            {busy ? "Uploading…" : `Upload${pendingFiles.length ? ` ${pendingFiles.length}` : ""} file${pendingFiles.length === 1 ? "" : "s"}`}
+          </Button>
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-border bg-card">
+      <section aria-label="Documents" className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3">
-          <div className="flex flex-wrap gap-1.5">
-            {["All", ...DOCUMENT_CATEGORIES].map((value) => {
-              const count = value === "All" ? documents.length : categoryCounts[value] || 0;
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter by type">
+            {categories.map((value) => {
+              const count = value === "All" ? documents.length : counts[value] || 0;
               if (value !== "All" && !count && categoryFilter !== value) return null;
-              return <button key={value} type="button" onClick={() => setCategoryFilter(value)} className={cn("rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors", categoryFilter === value ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted")}>{value} <span className="opacity-70">{count}</span></button>;
+              return (
+                <button key={value} type="button" role="tab" aria-selected={categoryFilter === value} onClick={() => setCategoryFilter(value)}
+                  className={cn("h-7 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    categoryFilter === value ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted")}>
+                  {value} <span className="tabular-nums opacity-80">{count}</span>
+                </button>
+              );
             })}
           </div>
           <div className="flex w-full items-center gap-2 sm:w-auto">
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search file or lead" className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs sm:w-56" />
-            <select aria-label="Sort documents" value={sort} onChange={(event) => setSort(event.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">{Object.entries(SORTS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search file, lead or uploader" aria-label="Search documents" className="h-8 w-full text-xs sm:w-60" />
+            <Select value={sort} onValueChange={setSort}>
+              <SelectTrigger className="h-8 w-[140px] text-xs" aria-label="Sort documents"><SelectValue /></SelectTrigger>
+              <SelectContent>{Object.entries(SORTS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+            </Select>
           </div>
         </div>
-        {visibleDocuments.length ? <div className="divide-y divide-border/70">{visibleDocuments.map((document) => (
-          <div key={document.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 hover:bg-muted/20">
-            <FileIcon document={document} />
-            <button type="button" className="min-w-[180px] flex-1 text-left" onClick={() => setPreviewDocument(document)}>
-              <p className="truncate text-xs font-semibold hover:text-primary">{document.filename}</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">{formatFileSize(document.size)} · {new Date(document.uploadedAt).toLocaleDateString()}</p>
-            </button>
-            <Link href={`/leads/active/${document.leadId}`} className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px] hover:border-primary/40">{document.leadName}</Link>
-            <span className={cn("rounded-full border px-2 py-0.5 text-[10.5px] font-semibold", CATEGORY_STYLES[document.category || "Other"] || CATEGORY_STYLES.Other)}>{document.category || "Other"}</span>
-            <div className="flex items-center gap-1">
-              <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Preview ${document.filename}`} onClick={() => setPreviewDocument(document)}><Eye className="h-3.5 w-3.5" /></Button>
-              <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Download ${document.filename}`} onClick={() => download(document)}><ArrowDownToLine className="h-3.5 w-3.5" /></Button>
-              <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" aria-label={`Delete ${document.filename}`} onClick={() => remove(document)}><Trash2 className="h-3.5 w-3.5" /></Button>
-            </div>
-          </div>
-        ))}</div> : <div className="p-10 text-center text-xs text-muted-foreground">{query || categoryFilter !== "All" ? "No documents match these filters." : "No documents uploaded yet. Choose a lead and upload a file above."}</div>}
+
+        {state === "loading" && <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>}
+        {state === "error" && <div className="p-4"><PanelError message={error} onRetry={load} /></div>}
+        {state === "ready" && visible.length === 0 && (
+          <p className="p-10 text-center text-[13px] text-muted-foreground">
+            {query || categoryFilter !== "All" ? "No documents match these filters." : "No documents yet. Pick a lead above and upload a file, or attach one from the lead's page."}
+          </p>
+        )}
+        {state === "ready" && visible.length > 0 && (
+          <ul className="divide-y divide-border">
+            {visible.map((doc) => {
+              const Icon = DOC_ICON[doc.fileType] || FileText;
+              return (
+                <li key={doc.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+                  <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <div className="min-w-[180px] flex-1">
+                    <p className="truncate text-[13px] font-medium text-foreground" title={doc.fileName}>{doc.fileName}</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {[doc.category || "Other", fileSize(doc.fileSizeBytes), doc.uploadedByName].filter(Boolean).join(" · ")} · <time dateTime={doc.createdAt} title={stamp(doc.createdAt)}>{ago(doc.createdAt)}</time>
+                    </p>
+                  </div>
+                  {doc.customerId && (
+                    <Link href={`/leads/active/${encodeLeadId(doc.customerId)}`}
+                      className="max-w-[220px] truncate rounded-sm border border-border bg-muted/40 px-2 py-0.5 text-xs hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      {doc.customerName || "Open lead"}
+                    </Link>
+                  )}
+                  <div className="flex items-center">
+                    {previewable(doc) && (
+                      <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`View ${doc.fileName}`} onClick={() => setPreview(doc)}><Eye className="h-4 w-4" aria-hidden /></Button>
+                    )}
+                    <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Download ${doc.fileName}`} onClick={() => downloadDocument(doc)}><ArrowDownToLine className="h-4 w-4" aria-hidden /></Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" aria-label={`Delete ${doc.fileName}`} onClick={() => setConfirm(doc)}><Trash2 className="h-4 w-4" aria-hidden /></Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
-      <DocumentPreviewDialog document={previewDocument} onOpenChange={(open) => !open && setPreviewDocument(null)} />
+
+      <DocumentPreview doc={preview} onClose={() => setPreview(null)} />
+      <AlertDialog open={Boolean(confirm)} onOpenChange={(o) => !o && setConfirm(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {confirm?.fileName}?</AlertDialogTitle>
+            <AlertDialogDescription>The file is removed for everyone on the team. This cannot be undone.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction onClick={remove} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
