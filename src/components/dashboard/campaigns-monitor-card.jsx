@@ -54,9 +54,7 @@ export function CampaignsMonitorCard({ campaigns = [], loading = false }) {
               const sent = Number(campaign.sentCount || 0);
               const pct = total > 0 ? Math.min(100, Math.round((sent * 100) / total)) : 0;
               const isCalling = campaign.type === "CALLING";
-              const href = isCalling
-                ? "/telephony"
-                : `/whatsapp/campaigns/${campaign.id}`;
+              const href = `/whatsapp/campaigns/${campaign.id}`;
 
               return (
                 <Link
@@ -109,8 +107,8 @@ export function CampaignsMonitorCard({ campaigns = [], loading = false }) {
       </div>
 
       <div className="pt-3 mt-3 border-t border-border flex items-center justify-between text-xs">
-        <Link href="/telephony" className="text-muted-foreground hover:text-foreground transition-colors">
-          Call Campaigns
+        <Link href="/whatsapp/campaigns" className="text-muted-foreground hover:text-foreground transition-colors">
+          All Campaigns
         </Link>
         <Link
           href="/whatsapp/campaigns"

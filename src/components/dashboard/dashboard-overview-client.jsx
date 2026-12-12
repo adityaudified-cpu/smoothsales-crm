@@ -27,6 +27,7 @@ import { TeamLeaderboardCard } from "@/components/dashboard/team-leaderboard-car
 import { DealWatchlistCard } from "@/components/dashboard/deal-watchlist-card";
 import { CampaignsMonitorCard } from "@/components/dashboard/campaigns-monitor-card";
 import { RecentActivityCard } from "@/components/dashboard/recent-activity-card";
+import { PerformersCard } from "@/components/dashboard/performers-card";
 import { LeadFormDialog } from "@/components/leads/lead-form-dialog";
 import { dashboardApi } from "@/lib/api/dashboard";
 import { customersApi } from "@/lib/api/customers";
@@ -420,16 +421,22 @@ export function DashboardOverviewClient() {
         </div>
       </div>
 
-      {/* Band 5: Team Floor Scorecard & At-Risk Deals Watchlist */}
+      {/* Band 5: Team Floor Scorecard, Top/Bottom Performers & At-Risk Deals */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-5">
           <TeamLeaderboardCard
             leaderboard={overview?.leaderboard || []}
             kpis={kpis}
             loading={loading && !overview}
           />
         </div>
-        <div className="lg:col-span-5">
+        <div className="lg:col-span-4">
+          <PerformersCard
+            leaderboard={overview?.leaderboard || []}
+            loading={loading && !overview}
+          />
+        </div>
+        <div className="lg:col-span-3">
           <DealWatchlistCard
             deals={overview?.dealWatchlist || []}
             stalledDealsCount={Number(kpis?.stalledDealsCount ?? 0)}

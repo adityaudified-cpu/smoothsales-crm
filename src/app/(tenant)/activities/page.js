@@ -13,6 +13,7 @@ import {
   Clock,
   Edit3,
   Eye,
+  Filter,
   LayoutList,
   ListChecks,
   MapPin,
@@ -52,7 +53,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { followupsApi } from "@/lib/api/followups";
-import { usersApi } from "@/lib/api/users";
+import { usersApi, teamsApi } from "@/lib/api/users";
 import { useCallOutcome } from "@/lib/call-outcome-context";
 import { encodeLeadId } from "@/lib/lead-id-codec";
 import { subscribeCrmQueue } from "@/lib/realtime/crm-socket";
@@ -101,6 +102,10 @@ function ActivitiesFollowupsHubContent() {
   const [scope, setScope] = useState("team");
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [priorityFilter, setPriorityFilter] = useState("ALL");
+  const [staffFilter, setStaffFilter] = useState("ALL");
+  const [teamFilter, setTeamFilter] = useState("ALL");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [viewMode, setViewMode] = useState("list"); // list | agenda
@@ -123,6 +128,7 @@ function ActivitiesFollowupsHubContent() {
   });
   const [loading, setLoading] = useState(true);
   const [assignableUsers, setAssignableUsers] = useState([]);
+  const [teams, setTeams] = useState([]);
 
   // Selection & Bulk Actions
   const [selectedIds, setSelectedIds] = useState([]);
@@ -159,21 +165,24 @@ function ActivitiesFollowupsHubContent() {
     return () => clearTimeout(handle);
   }, [searchInput]);
 
-  // Load assignable staff once
+  // Load assignable staff and teams once
   useEffect(() => {
     let active = true;
-    usersApi
-      .assignable()
-      .then((res) => {
-        if (!active) return;
-        setAssignableUsers(Array.isArray(res) ? res : res?.items || res?.content || []);
-      })
-      .catch(() => {
-        // Fallback softly for agents without assignable list
-      });
-    return () => {
-      active = false;
-    };
+    Promise.allSettled([
+      usersApi.assignable(),
+      teamsApi.list(),
+    ]).then(([usersRes, teamsRes]) => {
+      if (!active) return;
+      if (usersRes.status === "fulfilled") {
+        const u = usersRes.value;
+        setAssignableUsers(Array.isArray(u) ? u : u?.items || u?.content || []);
+      }
+      if (teamsRes.status === "fulfilled") {
+        const t = teamsRes.value;
+        setTeams(Array.isArray(t) ? t : t?.items || t?.content || []);
+      }
+    });
+    return () => { active = false; };
   }, []);
 
   const loadFollowups = useCallback(async () => {
@@ -184,6 +193,10 @@ function ActivitiesFollowupsHubContent() {
         scope,
         type: typeFilter,
         priority: priorityFilter === "ALL" ? "" : priorityFilter,
+        assignedUserId: staffFilter === "ALL" ? undefined : staffFilter,
+        teamId: teamFilter === "ALL" ? undefined : teamFilter,
+        from: dateFrom || undefined,
+        to: dateTo || undefined,
         search: debouncedSearch,
         page: viewMode === "agenda" ? 0 : page,
         size: viewMode === "agenda" ? 100 : pageSize,
@@ -195,7 +208,7 @@ function ActivitiesFollowupsHubContent() {
     } finally {
       setLoading(false);
     }
-  }, [bucket, scope, typeFilter, priorityFilter, debouncedSearch, page, viewMode]);
+  }, [bucket, scope, typeFilter, priorityFilter, staffFilter, teamFilter, dateFrom, dateTo, debouncedSearch, page, viewMode]);
 
   useEffect(() => {
     loadFollowups();
@@ -429,83 +442,165 @@ function ActivitiesFollowupsHubContent() {
 
       {/* Filters Toolbar */}
       <Card className="p-3">
-        <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 justify-between">
-          <div className="relative flex-1 max-w-md">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search follow-up title, notes, lead name, phone..."
-              className="h-8 pl-8 pr-8 text-xs"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={() => setSearchInput("")}
-                className="absolute right-2 top-2 text-muted-foreground hover:text-foreground"
-                aria-label="Clear search"
+        <div className="flex flex-col gap-2.5">
+          {/* Row 1: Search + View Scope */}
+          <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 justify-between">
+            <div className="relative flex-1 max-w-md">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Search follow-up title, notes, lead name, phone..."
+                className="h-8 pl-8 pr-8 text-xs"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => setSearchInput("")}
+                  className="absolute right-2 top-2 text-muted-foreground hover:text-foreground"
+                  aria-label="Clear search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={scope}
+                onValueChange={(v) => { setScope(v); setPage(0); }}
               >
-                <X className="h-4 w-4" />
-              </button>
-            )}
+                <SelectTrigger className="h-8 flex-1 sm:flex-none sm:w-36 min-w-[115px] text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="team" className="text-xs">Team Queue</SelectItem>
+                  <SelectItem value="my" className="text-xs">My Follow-ups</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={typeFilter}
+                onValueChange={(v) => { setTypeFilter(v); setPage(0); }}
+              >
+                <SelectTrigger className="h-8 flex-1 sm:flex-none sm:w-36 min-w-[115px] text-xs">
+                  <SelectValue placeholder="All Types" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL" className="text-xs">All Types</SelectItem>
+                  {FOLLOWUP_TYPES.map((t) => (
+                    <SelectItem key={t} value={t} className="text-xs">
+                      {TYPE_META[t]?.label || t}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={priorityFilter}
+                onValueChange={(v) => { setPriorityFilter(v); setPage(0); }}
+              >
+                <SelectTrigger className="h-8 flex-1 sm:flex-none sm:w-36 min-w-[115px] text-xs">
+                  <SelectValue placeholder="All Priorities" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL" className="text-xs">All Priorities</SelectItem>
+                  {Object.entries(PRIORITY_META).map(([key, meta]) => (
+                    <SelectItem key={key} value={key} className="text-xs">
+                      {meta.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              value={scope}
-              onValueChange={(v) => {
-                setScope(v);
-                setPage(0);
-              }}
-            >
-              <SelectTrigger className="h-8 flex-1 sm:flex-none sm:w-36 min-w-[115px] text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="team" className="text-xs">Team Queue</SelectItem>
-                <SelectItem value="my" className="text-xs">My Follow-ups</SelectItem>
-              </SelectContent>
-            </Select>
+          {/* Row 2: Advanced Filters — Staff, Team, Date Range */}
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground shrink-0">
+              <Filter className="h-3 w-3" />
+              Advanced:
+            </div>
 
-            <Select
-              value={typeFilter}
-              onValueChange={(v) => {
-                setTypeFilter(v);
-                setPage(0);
-              }}
-            >
-              <SelectTrigger className="h-8 flex-1 sm:flex-none sm:w-36 min-w-[115px] text-xs">
-                <SelectValue placeholder="All Types" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL" className="text-xs">All Types</SelectItem>
-                {FOLLOWUP_TYPES.map((t) => (
-                  <SelectItem key={t} value={t} className="text-xs">
-                    {TYPE_META[t]?.label || t}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {/* Staff Filter */}
+            {assignableUsers.length > 0 && (
+              <Select
+                value={staffFilter}
+                onValueChange={(v) => { setStaffFilter(v); setPage(0); }}
+              >
+                <SelectTrigger className="h-8 w-40 text-xs">
+                  <SelectValue placeholder="All Staff" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL" className="text-xs">All Staff</SelectItem>
+                  {assignableUsers.map((u) => (
+                    <SelectItem key={u.id} value={String(u.id)} className="text-xs">
+                      {u.fullName || u.name || u.email}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
 
-            <Select
-              value={priorityFilter}
-              onValueChange={(v) => {
-                setPriorityFilter(v);
-                setPage(0);
-              }}
-            >
-              <SelectTrigger className="h-8 flex-1 sm:flex-none sm:w-36 min-w-[115px] text-xs">
-                <SelectValue placeholder="All Priorities" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL" className="text-xs">All Priorities</SelectItem>
-                {Object.entries(PRIORITY_META).map(([key, meta]) => (
-                  <SelectItem key={key} value={key} className="text-xs">
-                    {meta.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {/* Team/Office Filter */}
+            {teams.length > 0 && (
+              <Select
+                value={teamFilter}
+                onValueChange={(v) => { setTeamFilter(v); setPage(0); }}
+              >
+                <SelectTrigger className="h-8 w-40 text-xs">
+                  <SelectValue placeholder="All Teams" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL" className="text-xs">All Teams</SelectItem>
+                  {teams.map((t) => (
+                    <SelectItem key={t.id} value={String(t.id)} className="text-xs">
+                      {t.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            {/* Date From */}
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] text-muted-foreground shrink-0">From:</span>
+              <Input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => { setDateFrom(e.target.value); setPage(0); }}
+                className="h-8 w-36 text-xs"
+              />
+            </div>
+
+            {/* Date To */}
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] text-muted-foreground shrink-0">To:</span>
+              <Input
+                type="date"
+                value={dateTo}
+                onChange={(e) => { setDateTo(e.target.value); setPage(0); }}
+                className="h-8 w-36 text-xs"
+              />
+            </div>
+
+            {/* Clear Advanced Filters */}
+            {(staffFilter !== "ALL" || teamFilter !== "ALL" || dateFrom || dateTo) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStaffFilter("ALL");
+                  setTeamFilter("ALL");
+                  setDateFrom("");
+                  setDateTo("");
+                  setPage(0);
+                }}
+                className="inline-flex items-center gap-1 text-[11px] text-destructive hover:text-destructive/80 font-medium"
+              >
+                <X className="h-3 w-3" />
+                Clear filters
+              </button>
+            )}
           </div>
         </div>
       </Card>

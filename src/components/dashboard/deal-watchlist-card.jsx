@@ -118,10 +118,10 @@ export function DealWatchlistCard({
 
       <div className="pt-3 mt-3 border-t border-border flex items-center justify-between text-xs">
         <Link
-          href="/forecasting"
+          href="/deals"
           className="text-muted-foreground hover:text-foreground transition-colors"
         >
-          Revenue Forecast
+          All Deals
         </Link>
         <Link
           href="/deals"

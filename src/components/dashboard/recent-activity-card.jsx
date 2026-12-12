@@ -155,10 +155,10 @@ export function RecentActivityCard({ activities = [], loading = false }) {
           Call &amp; Disposition History
         </Link>
         <Link
-          href="/notifications"
+          href="/activities"
           className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
         >
-          View Notifications
+          View All Activities
           <ArrowRight className="h-3 w-3" />
         </Link>
       </div>
