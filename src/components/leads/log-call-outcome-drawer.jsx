@@ -213,9 +213,26 @@ export function LogCallOutcomeDrawer({
     setFormData((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleDialAgain = () => {
+  const handleDialAgain = async () => {
     const phone = String(lead?.mobile_number || lead?.phone || "").replace(/[^\d+]/g, "");
     if (!phone) return toast.error("No phone number on this lead");
+    if (lead?.id) {
+      try {
+        const status = await callsApi.telephonyStatus();
+        if (status?.ready) {
+          const call = await callsApi.initiate(lead.id);
+          if (call?.status === "FAILED") {
+            toast.error("Exotel dial failed — check ExoPhone & phone format");
+          } else {
+            toast.success("Exotel connecting your phone...");
+          }
+          return;
+        }
+      } catch (e) {
+        toast.error(e?.message || "Exotel bridge failed");
+        return;
+      }
+    }
     window.location.href = `tel:${phone}`;
   };
 

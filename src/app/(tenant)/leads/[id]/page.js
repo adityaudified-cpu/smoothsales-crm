@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, CalendarClock, Check, ChevronDown, ChevronLeft, ChevronRight, MessageCircle, MoreHorizontal,
-  Phone, PhoneCall, SearchX, ShieldAlert, ShieldCheck, ShieldX, StickyNote, Trash2,
+  Phone, PhoneCall, SearchX, ShieldAlert, ShieldCheck, ShieldX, StickyNote, Trash2, Video,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -32,6 +32,7 @@ import { leadNeighbours } from "@/lib/lead-queue";
 import { useCallOutcome } from "@/lib/call-outcome-context";
 import { cn } from "@/lib/utils";
 import { LeadAttributionsModal } from "@/components/leads/LeadAttributionsModal";
+import { GoogleMeetDialog } from "@/components/leads/google-meet-dialog";
 import { LeadConversionsCard } from "@/components/leads/lead-conversions-card";
 import { WebsiteChatPanel } from "@/components/leads/website-chat-panel";
 import {
@@ -234,6 +235,7 @@ export default function LeadDetailPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [meetOpen, setMeetOpen] = useState(false);
   const [nav, setNav] = useState({ index: -1, total: 0, prevId: null, nextId: null });
   const reloadTimer = useRef(null);
 
@@ -460,6 +462,9 @@ export default function LeadDetailPage() {
               <Button size="sm" variant="outline" className="h-9 gap-1.5" onClick={() => scrollTo("lead-tasks")}>
                 <CalendarClock className="h-4 w-4" aria-hidden />Follow-up
               </Button>
+              <Button size="sm" variant="outline" className="h-9 gap-1.5" onClick={() => setMeetOpen(true)}>
+                <Video className="h-4 w-4" aria-hidden />Meet
+              </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button size="icon" variant="outline" className="h-9 w-9" aria-label="More actions"><MoreHorizontal className="h-4 w-4" aria-hidden /></Button>
@@ -568,6 +573,12 @@ export default function LeadDetailPage() {
         </AlertDialog>
 
         <LeadAttributionsModal customerId={customer.id} leadName={name} open={historyOpen} onOpenChange={setHistoryOpen} occurrenceCount={customer.occurrenceCount || 1} />
+        <GoogleMeetDialog
+          open={meetOpen}
+          onOpenChange={setMeetOpen}
+          customer={customer}
+          onCreated={() => { setTimelineKey((k) => k + 1); load({ quiet: true }); announceLeadUpdated({ id: customer.id }); }}
+        />
       </div>
     </TooltipProvider>
   );

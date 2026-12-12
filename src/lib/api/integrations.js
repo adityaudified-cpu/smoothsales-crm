@@ -103,11 +103,59 @@ export const websiteCaptureApi = {
   retrySubmission: (id) => apiRequest(`${WC}/submissions/${id}/retry`, { method: "POST" }),
 };
 
+/** Returns the public backend API origin (never a relative path or frontend domain). */
+export function getPublicApiOrigin() {
+  const publicUrl = process.env.NEXT_PUBLIC_PUBLIC_API_URL?.trim();
+  if (publicUrl && /^https?:\/\//i.test(publicUrl)) {
+    return publicUrl.replace(/\/$/, "").replace(/\/api$/, "");
+  }
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (apiUrl && /^https?:\/\//i.test(apiUrl)) {
+    return apiUrl.replace(/\/$/, "").replace(/\/api$/, "");
+  }
+  return "https://api.udified.com";
+}
+
 /** Google sign-in for the Data Manager API. */
 export const googleOAuthApi = {
   start: (redirectUri) => apiRequest("/integrations/google_oci/oauth/start", { method: "POST", body: { redirectUri } }),
   complete: (code, state) => apiRequest("/integrations/google_oci/oauth/complete", { method: "POST", body: { code, state } }),
   disconnect: () => apiRequest("/integrations/google_oci/oauth", { method: "DELETE" }),
+};
+
+/** Google Meet OAuth 2.0, Calendar picker, and 1-click meeting link generator. */
+export const googleMeetApi = {
+  startOAuth: (redirectUri) => apiRequest("/integrations/google_meet/oauth/start", { method: "POST", body: { redirectUri } }),
+  completeOAuth: (code, state) => apiRequest("/integrations/google_meet/oauth/complete", { method: "POST", body: { code, state } }),
+  disconnectOAuth: () => apiRequest("/integrations/google_meet/oauth", { method: "DELETE" }),
+  capabilities: () => apiRequest("/integrations/google_meet/capabilities"),
+  listCalendars: () => apiRequest("/integrations/google_meet/calendars"),
+  listEvents: (calendarId, maxResults = 8) =>
+    apiRequest("/integrations/google_meet/events", { query: { ...(calendarId ? { calendarId } : {}), maxResults } }),
+  createMeeting: (body) => apiRequest("/integrations/google_meet/meetings", { method: "POST", body }),
+};
+
+/** Calendly PAT verification, webhook subscriptions, and optional Google Calendar OAuth sync. */
+export const calendlyApi = {
+  verifyToken: () => apiRequest("/integrations/calendly/verify-token", { method: "POST" }),
+  listSubscriptions: () => apiRequest("/integrations/calendly/subscriptions"),
+  createSubscription: (scope, webhookUrl) =>
+    apiRequest("/integrations/calendly/subscriptions", {
+      method: "POST",
+      body: { scope, ...(webhookUrl ? { webhookUrl } : {}) },
+    }),
+  startGoogleOAuth: (redirectUri) => apiRequest("/integrations/calendly/google/oauth/start", { method: "POST", body: { redirectUri } }),
+  completeGoogleOAuth: (code, state) => apiRequest("/integrations/calendly/google/oauth/complete", { method: "POST", body: { code, state } }),
+  disconnectGoogleOAuth: () => apiRequest("/integrations/calendly/google/oauth", { method: "DELETE" }),
+  googleCapabilities: () => apiRequest("/integrations/calendly/google/capabilities"),
+  listGoogleCalendars: () => apiRequest("/integrations/calendly/google/calendars"),
+  listGoogleEvents: (calendarId, maxResults = 8) =>
+    apiRequest("/integrations/calendly/google/events", { query: { ...(calendarId ? { calendarId } : {}), maxResults } }),
+};
+
+/** Exotel cloud telephony monitoring. */
+export const exotelApi = {
+  recentCalls: (size = 10) => apiRequest("/integrations/exotel/recent-calls", { query: { size } }),
 };
 /**
  * Unified object export for components using integrationsApi namespace

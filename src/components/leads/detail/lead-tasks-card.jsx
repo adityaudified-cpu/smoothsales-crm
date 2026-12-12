@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bell, CalendarClock, Check, MapPinned, MessageCircle, Phone, Plus, X } from "lucide-react";
+import { Bell, CalendarClock, Check, ExternalLink, MapPinned, MessageCircle, Phone, Plus, Video, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -176,6 +176,18 @@ export function LeadTasksCard({ customerId, defaultTitle }) {
                     {" · "}{stamp(r.dueAt, "EEE dd MMM, h:mm a")}
                     {r.userName && <> · {r.userName}</>}
                   </p>
+                  {r.location && /^https?:\/\//i.test(r.location) && (
+                    <a
+                      href={r.location}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <Video className="h-3 w-3" aria-hidden />
+                      Join meeting
+                      <ExternalLink className="h-2.5 w-2.5" aria-hidden />
+                    </a>
+                  )}
                 </div>
                 <div className="flex shrink-0 gap-1">
                   <Button size="icon" variant="ghost" className="h-8 w-8" disabled={busy === r.id} onClick={() => act(r, "complete")} aria-label={`Mark "${r.title}" done`}>

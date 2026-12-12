@@ -36,6 +36,9 @@ export const customersApi = {
 };
 
 export const callsApi = {
+  telephonyStatus: () => apiRequest("/calls/telephony-status"),
+  initiate: (customerId, callerId = null) =>
+    apiRequest("/calls/initiate", { method: "POST", query: { customerId, ...(callerId ? { callerId } : {}) } }),
   forCustomer: (customerId) => apiRequest(`/calls/customer/${customerId}`),
   // POST /calls/personal — SIM call logged by the rep: { customerId, durationSeconds, callType, notes }
   logPersonal: (body) => apiRequest("/calls/personal", { method: "POST", body }),

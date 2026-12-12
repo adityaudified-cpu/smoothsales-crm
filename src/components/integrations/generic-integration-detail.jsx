@@ -130,9 +130,10 @@ export function GenericIntegrationDetail() {
   const [showSecrets, setShowSecrets] = useState({});
   const [copiedKey, setCopiedKey] = useState(null);
 
-  // Webhook State
+  // Webhook State (freshKey is non-empty ONLY immediately after rotating in this session)
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookKey, setWebhookKey] = useState("");
+  const [freshKeyIssued, setFreshKeyIssued] = useState(false);
   const [isRotateConfirmOpen, setIsRotateConfirmOpen] = useState(false);
 
   // Simulator State
@@ -170,27 +171,30 @@ export function GenericIntegrationDetail() {
         setCredentials(data.config || {});
         setFieldMappings(data.config?.fieldMappings || catalogItem?.defaultFieldMappings || []);
         
-        // Webhook URL resolution — always use the public backend API origin, never a relative "/api" prefix or frontend origin
+        // Webhook URL resolution — path-based /{key} on the public backend API origin (never ?key= or frontend origin)
         const backendBase = getPublicApiOrigin();
-        const fallbackUrl = `${backendBase}/api/webhooks/leads/${rawKey}?key=${data.webhookKeyHint || "<generate-key-below>"}`;
+        const fallbackPath = `${backendBase}/api/webhooks/leads/${rawKey}/<generate-key-below>`;
         const resolvedUrl = data.webhookUrlMasked
           ? (data.webhookUrlMasked.startsWith("http") ? data.webhookUrlMasked : `${backendBase}${data.webhookUrlMasked}`)
-          : fallbackUrl;
+          : fallbackPath;
         setWebhookUrl(resolvedUrl);
-        setWebhookKey(data.webhookKeyHint || "");
+        setWebhookKey(data.webhookKeyHint ? `••••${data.webhookKeyHint}` : "");
+        setFreshKeyIssued(false);
       } else {
         // Fallback from catalog — no webhook key yet, prompt user to generate one
         setEnabled(catalogItem?.enabled ?? false);
         setFieldMappings(catalogItem?.defaultFieldMappings || []);
-        setWebhookUrl(`${getPublicApiOrigin()}/api/webhooks/leads/${rawKey}?key=<generate-key-below>`);
+        setWebhookUrl(`${getPublicApiOrigin()}/api/webhooks/leads/${rawKey}/<generate-key-below>`);
         setWebhookKey("");
+        setFreshKeyIssued(false);
       }
     } catch (err) {
       console.warn("Could not load backend integration record, using catalog defaults:", err?.message);
       setEnabled(catalogItem?.enabled ?? false);
       setFieldMappings(catalogItem?.defaultFieldMappings || []);
-      setWebhookUrl(`${getPublicApiOrigin()}/api/webhooks/leads/${rawKey}?key=<generate-key-below>`);
+      setWebhookUrl(`${getPublicApiOrigin()}/api/webhooks/leads/${rawKey}/<generate-key-below>`);
       setWebhookKey("");
+      setFreshKeyIssued(false);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -300,7 +304,10 @@ export function GenericIntegrationDetail() {
       if (newUrl) {
         setWebhookUrl(newUrl.startsWith("http") ? newUrl : `${getPublicApiOrigin()}${newUrl}`);
       }
-      if (newKey) setWebhookKey(newKey);
+      if (newKey) {
+        setWebhookKey(newKey);
+        setFreshKeyIssued(true);
+      }
       setEnabled(true);
       toast.success("New Webhook URL & Secret Key Generated!", {
         description: "Copy and update this URL now — the secret token is shown once.",
@@ -772,7 +779,11 @@ export function GenericIntegrationDetail() {
                   </div>
                   <Input
                     type={field.secret && !showSecrets[field.name] ? "password" : "text"}
-                    placeholder={field.help || `Enter ${field.label}`}
+                    placeholder={
+                      field.secret && serverData?.secretHints?.[field.name]
+                        ? `Saved (${serverData.secretHints[field.name]}). Leave blank to keep`
+                        : (field.help || `Enter ${field.label}`)
+                    }
                     value={credentials[field.name] || ""}
                     onChange={(e) => setCredentials((prev) => ({ ...prev, [field.name]: e.target.value }))}
                     className="h-9 text-xs bg-muted/20 border-border font-mono"
@@ -851,21 +862,30 @@ export function GenericIntegrationDetail() {
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-foreground">Dedicated Inbound Webhook URL</Label>
               {webhookKey ? (
-                <div className="flex items-center gap-2">
-                  <Input
-                    readOnly
-                    value={webhookUrl}
-                    className="h-9 text-xs font-mono bg-card border-border select-all"
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => copyToClipboard(webhookUrl, "url")}
-                    className="h-9 text-xs gap-1.5 shrink-0 border-border"
-                  >
-                    {copiedKey === "url" ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copiedKey === "url" ? "Copied" : "Copy URL"}
-                  </Button>
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <Input
+                      readOnly
+                      value={webhookUrl}
+                      className="h-9 text-xs font-mono bg-card border-border select-all"
+                    />
+                    {freshKeyIssued && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => copyToClipboard(webhookUrl, "url")}
+                        className="h-9 text-xs gap-1.5 shrink-0 border-border"
+                      >
+                        {copiedKey === "url" ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                        {copiedKey === "url" ? "Copied" : "Copy URL"}
+                      </Button>
+                    )}
+                  </div>
+                  {!freshKeyIssued && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                      This URL is masked after initial generation. Click Rotate Secret Key below if you need a fresh copyable URL.
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">

@@ -158,7 +158,6 @@ export function Sidebar() {
             { name: "Active Leads", href: "/leads/active" },
             { name: "Worked Leads", href: "/leads/worked" },
             { name: "Businesses", href: "/leads/businesses" },
-            { name: "Documents", href: "/leads/documents" },
             { name: "Segments & Lists", href: "/leads/segments" },
           ],
         },

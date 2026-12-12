@@ -12,7 +12,21 @@ import { getIntegrationLogo } from "./brand-logos";
 import { IntegrationStatus, ago } from "./shared";
 
 /** Integrations with their own detail screen; the card sends people there instead of a modal. */
-export const DETAIL_KEYS = new Set(["meta_ads", "meta_capi", "website", "wordpress", "wix", "shopify", "google_ads", "google_oci", "website_chat"]);
+export const DETAIL_KEYS = new Set([
+  "meta_ads",
+  "meta_capi",
+  "website",
+  "wordpress",
+  "wix",
+  "shopify",
+  "google_ads",
+  "google_oci",
+  "website_chat",
+  "calendly",
+  "google_meet",
+  "google_sheets",
+  "exotel",
+]);
 
 const OUTBOUND = new Set(["meta_capi", "google_oci"]);
 
