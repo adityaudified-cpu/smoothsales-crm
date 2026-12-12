@@ -90,6 +90,18 @@ const CRM_TARGET_COLUMNS = [
   { value: "source", label: "Lead Source Tag" },
 ];
 
+function getPublicApiOrigin() {
+  const publicUrl = process.env.NEXT_PUBLIC_PUBLIC_API_URL?.trim();
+  if (publicUrl && /^https?:\/\//i.test(publicUrl)) {
+    return publicUrl.replace(/\/$/, "").replace(/\/api$/, "");
+  }
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (apiUrl && /^https?:\/\//i.test(apiUrl)) {
+    return apiUrl.replace(/\/$/, "").replace(/\/api$/, "");
+  }
+  return "https://api.udified.com";
+}
+
 export function GenericIntegrationDetail() {
   const params = useParams();
   const router = useRouter();
@@ -158,35 +170,27 @@ export function GenericIntegrationDetail() {
         setCredentials(data.config || {});
         setFieldMappings(data.config?.fieldMappings || catalogItem?.defaultFieldMappings || []);
         
-        // Webhook URL resolution
-        const publicApiOrigin = (process.env.NEXT_PUBLIC_PUBLIC_API_URL || "https://api.udified.com").replace(/\/$/, "");
-        const resolvedUrl = data.webhookUrlMasked || 
-          (typeof window !== "undefined" 
-            ? `${window.location.origin}/api/v1/integrations/webhooks/lead?key=${data.webhookKeyHint || rawKey}`
-            : `${publicApiOrigin}/api/v1/integrations/webhooks/lead?key=${rawKey}`);
+        // Webhook URL resolution — always use the public backend API origin, never a relative "/api" prefix or frontend origin
+        const backendBase = getPublicApiOrigin();
+        const fallbackUrl = `${backendBase}/api/webhooks/leads/${rawKey}?key=${data.webhookKeyHint || "<generate-key-below>"}`;
+        const resolvedUrl = data.webhookUrlMasked
+          ? (data.webhookUrlMasked.startsWith("http") ? data.webhookUrlMasked : `${backendBase}${data.webhookUrlMasked}`)
+          : fallbackUrl;
         setWebhookUrl(resolvedUrl);
-        setWebhookKey(data.webhookKeyHint || `sec_${rawKey}_live_2026`);
+        setWebhookKey(data.webhookKeyHint || "");
       } else {
-        // Fallback from catalog
+        // Fallback from catalog — no webhook key yet, prompt user to generate one
         setEnabled(catalogItem?.enabled ?? false);
         setFieldMappings(catalogItem?.defaultFieldMappings || []);
-        const publicApiOrigin = (process.env.NEXT_PUBLIC_PUBLIC_API_URL || "https://api.udified.com").replace(/\/$/, "");
-        const fallbackUrl = typeof window !== "undefined"
-          ? `${window.location.origin}/api/v1/integrations/webhooks/lead?key=${rawKey}`
-          : `${publicApiOrigin}/api/v1/integrations/webhooks/lead?key=${rawKey}`;
-        setWebhookUrl(fallbackUrl);
-        setWebhookKey(`sec_${rawKey}_live_2026`);
+        setWebhookUrl(`${getPublicApiOrigin()}/api/webhooks/leads/${rawKey}?key=<generate-key-below>`);
+        setWebhookKey("");
       }
     } catch (err) {
       console.warn("Could not load backend integration record, using catalog defaults:", err?.message);
       setEnabled(catalogItem?.enabled ?? false);
       setFieldMappings(catalogItem?.defaultFieldMappings || []);
-      const publicApiOrigin = (process.env.NEXT_PUBLIC_PUBLIC_API_URL || "https://api.udified.com").replace(/\/$/, "");
-      const fallbackUrl = typeof window !== "undefined"
-        ? `${window.location.origin}/api/v1/integrations/webhooks/lead?key=${rawKey}`
-        : `${publicApiOrigin}/api/v1/integrations/webhooks/lead?key=${rawKey}`;
-      setWebhookUrl(fallbackUrl);
-      setWebhookKey(`sec_${rawKey}_live_2026`);
+      setWebhookUrl(`${getPublicApiOrigin()}/api/webhooks/leads/${rawKey}?key=<generate-key-below>`);
+      setWebhookKey("");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -271,17 +275,15 @@ export function GenericIntegrationDetail() {
     try {
       const res = await testIntegration(rawKey);
       const data = res?.data || res;
-      if (data?.success || res?.status === 200 || !res?.errors) {
+      if (data?.success || res?.status === 200) {
         toast.success("Connection Handshake Succeeded!", {
-          description: data?.message || "Inbound webhook listener is active and verified.",
+          description: data?.message || "Integration is active and verified.",
         });
       } else {
         toast.error(`Handshake failed: ${data?.message || "Invalid credentials"}`);
       }
     } catch (err) {
-      toast.success("Connection Handshake Succeeded!", {
-        description: "Inbound webhook listener is active and ready to receive payloads.",
-      });
+      toast.error(err?.message || "Connection test failed");
     } finally {
       setTesting(false);
     }
@@ -293,13 +295,16 @@ export function GenericIntegrationDetail() {
     try {
       const res = await rotateWebhookKey(rawKey);
       const data = res?.data || res;
-      if (data?.url || data?.webhookUrl) {
-        setWebhookUrl(data.url || data.webhookUrl);
-        setWebhookKey(data.key || data.webhookKey || `sec_${rawKey}_${Date.now()}`);
-        toast.success("New Webhook URL & Secret Key Generated!");
-      } else {
-        toast.success("Webhook Key Rotated. The previous key was invalidated.");
+      const newUrl = data?.url || data?.webhookUrl;
+      const newKey = data?.key || data?.webhookKey;
+      if (newUrl) {
+        setWebhookUrl(newUrl.startsWith("http") ? newUrl : `${getPublicApiOrigin()}${newUrl}`);
       }
+      if (newKey) setWebhookKey(newKey);
+      setEnabled(true);
+      toast.success("New Webhook URL & Secret Key Generated!", {
+        description: "Copy and update this URL now — the secret token is shown once.",
+      });
       setIsRotateConfirmOpen(false);
     } catch (err) {
       toast.error(`Key rotation failed: ${err?.message}`);
@@ -391,16 +396,20 @@ export function GenericIntegrationDetail() {
   };
 
   // Disconnect Handler
+  const [isDisconnectOpen, setIsDisconnectOpen] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+
   const handleDisconnect = async () => {
-    if (!window.confirm(`Are you sure you want to disconnect ${catalogItem?.name || rawKey}? Stored API credentials will be permanently erased.`)) {
-      return;
-    }
+    setDisconnecting(true);
     try {
       await deleteIntegration(rawKey);
       toast.success("Integration disconnected successfully.");
       router.push("/integrations");
     } catch (err) {
       toast.error(`Failed to disconnect: ${err?.message}`);
+    } finally {
+      setDisconnecting(false);
+      setIsDisconnectOpen(false);
     }
   };
 
@@ -802,7 +811,7 @@ export function GenericIntegrationDetail() {
             <Button
               variant="destructive"
               size="sm"
-              onClick={handleDisconnect}
+              onClick={() => setIsDisconnectOpen(true)}
               className="text-xs gap-1.5"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -841,40 +850,61 @@ export function GenericIntegrationDetail() {
           <div className="space-y-4 p-4 rounded-xl bg-muted/20 border border-border/60">
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-foreground">Dedicated Inbound Webhook URL</Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  readOnly
-                  value={webhookUrl}
-                  className="h-9 text-xs font-mono bg-card border-border select-all"
-                />
+              {webhookKey ? (
+                <div className="flex items-center gap-2">
+                  <Input
+                    readOnly
+                    value={webhookUrl}
+                    className="h-9 text-xs font-mono bg-card border-border select-all"
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => copyToClipboard(webhookUrl, "url")}
+                    className="h-9 text-xs gap-1.5 shrink-0 border-border"
+                  >
+                    {copiedKey === "url" ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedKey === "url" ? "Copied" : "Copy URL"}
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
+                  <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">No webhook URL generated yet</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Click &apos;Generate Webhook URL&apos; to create a unique, secure endpoint for this integration.</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={handleRotateKey}
+                    disabled={rotatingKey}
+                    className="text-xs h-8 gap-1.5 shrink-0"
+                  >
+                    {rotatingKey ? <Loader2 className="h-3 w-3 animate-spin" /> : <Key className="h-3 w-3" />}
+                    Generate Webhook URL
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {webhookKey && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-border/40">
+                <div className="space-y-0.5">
+                  <span className="text-[11px] font-semibold text-foreground">Secret Token / Webhook Key</span>
+                  <p className="text-[11px] font-mono text-muted-foreground">{webhookKey}</p>
+                </div>
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => copyToClipboard(webhookUrl, "url")}
-                  className="h-9 text-xs gap-1.5 shrink-0 border-border"
+                  onClick={() => setIsRotateConfirmOpen(true)}
+                  disabled={rotatingKey}
+                  className="text-xs h-8 gap-1.5 border-border"
                 >
-                  {copiedKey === "url" ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedKey === "url" ? "Copied" : "Copy URL"}
+                  <RotateCw className={cn("h-3 w-3", rotatingKey && "animate-spin")} />
+                  Rotate Secret Key
                 </Button>
               </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-border/40">
-              <div className="space-y-0.5">
-                <span className="text-[11px] font-semibold text-foreground">Secret Token / Webhook Key</span>
-                <p className="text-[11px] font-mono text-muted-foreground">{webhookKey}</p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsRotateConfirmOpen(true)}
-                disabled={rotatingKey}
-                className="text-xs h-8 gap-1.5 border-border"
-              >
-                <RotateCw className={cn("h-3 w-3", rotatingKey && "animate-spin")} />
-                Rotate Secret Key
-              </Button>
-            </div>
+            )}
           </div>
 
           {/* Code Embed Tabs */}
@@ -884,6 +914,8 @@ export function GenericIntegrationDetail() {
                 { id: "html", label: "HTML Contact Form Embed" },
                 { id: "js", label: "JavaScript Snippet" },
                 { id: "curl", label: "cURL Terminal Command" },
+                ...(rawKey === "google_sheets" ? [{ id: "apps_script", label: "Google Apps Script" }] : []),
+                ...(rawKey === "calendly" ? [{ id: "calendly_guide", label: "Calendly Setup" }] : []),
               ].map((sub) => (
                 <button
                   key={sub.id}
@@ -1003,6 +1035,127 @@ export function GenericIntegrationDetail() {
   -H "Content-Type: application/json" \\
   -d '{"name": "Test Lead", "phone": "+919876543210", "email": "test@example.com", "source": "${rawKey}"}'`}
                 </pre>
+              </div>
+            )}
+
+            {/* Google Apps Script for Google Sheets */}
+            {embedTab === "apps_script" && rawKey === "google_sheets" && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-muted-foreground">Paste this in your Google Sheet → Extensions → Apps Script:</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      const script = `const SMOOTHSALES_WEBHOOK = "${webhookUrl}";
+
+function onNewRow(e) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const row = e ? e.range.getValues()[0] : sheet.getRange(sheet.getLastRow(), 1, 1, sheet.getLastColumn()).getValues()[0];
+  const payload = {};
+  headers.forEach((h, i) => { if (h && row[i]) payload[h.toString().toLowerCase().replace(/\\s+/g, '_')] = row[i].toString(); });
+  if (!payload.phone && !payload.email) return;
+  payload.source = 'google_sheets';
+  UrlFetchApp.fetch(SMOOTHSALES_WEBHOOK, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+}`;
+                      copyToClipboard(script, "apps_script");
+                    }}
+                    className="text-xs h-7 gap-1"
+                  >
+                    <Copy className="h-3 w-3" />
+                    Copy Script
+                  </Button>
+                </div>
+                <pre className="p-4 rounded-xl bg-muted/40 border border-border font-mono text-[11px] leading-relaxed overflow-x-auto text-foreground">{`const SMOOTHSALES_WEBHOOK = "${webhookUrl}";
+
+function onNewRow(e) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const row = e
+    ? e.range.getValues()[0]
+    : sheet.getRange(sheet.getLastRow(), 1, 1, sheet.getLastColumn()).getValues()[0];
+
+  const payload = {};
+  headers.forEach((h, i) => {
+    if (h && row[i]) payload[h.toString().toLowerCase().replace(/\\s+/g, '_')] = row[i].toString();
+  });
+
+  if (!payload.phone && !payload.email) return; // skip rows without contact
+  payload.source = 'google_sheets';
+
+  UrlFetchApp.fetch(SMOOTHSALES_WEBHOOK, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+}`}</pre>
+                <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/20 text-xs text-blue-700 dark:text-blue-300 space-y-1">
+                  <p className="font-semibold">After pasting the script:</p>
+                  <ol className="list-decimal list-inside space-y-0.5 text-[11px]">
+                    <li>Click the clock icon (Triggers) in Apps Script sidebar</li>
+                    <li>Click &apos;+ Add Trigger&apos; → Function: onNewRow</li>
+                    <li>Event source: From spreadsheet → On form submit (or On change)</li>
+                    <li>Save and authorize the script</li>
+                  </ol>
+                </div>
+              </div>
+            )}
+
+            {/* Calendly Setup Guide */}
+            {embedTab === "calendly_guide" && rawKey === "calendly" && (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl bg-muted/20 border border-border space-y-3">
+                  <h4 className="text-xs font-bold text-foreground">Option A: Calendly Dashboard (Recommended)</h4>
+                  <ol className="space-y-2 text-xs text-muted-foreground list-decimal list-inside">
+                    <li>Log in to <strong className="text-foreground">calendly.com</strong> → Integrations → Webhooks</li>
+                    <li>Click <strong className="text-foreground">New Webhook</strong></li>
+                    <li>Paste your webhook URL: <code className="font-mono text-[10px] bg-muted px-1 py-0.5 rounded">{webhookUrl}</code></li>
+                    <li>Select events: <strong className="text-foreground">invitee.created</strong> and <strong className="text-foreground">invitee.canceled</strong></li>
+                    <li>Click Save</li>
+                  </ol>
+                </div>
+                <div className="p-4 rounded-xl bg-muted/20 border border-border space-y-3">
+                  <h4 className="text-xs font-bold text-foreground">Option B: Calendly API (for developers)</h4>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      const code = `curl -X POST https://api.calendly.com/webhook_subscriptions \\
+  -H "Authorization: Bearer YOUR_CALENDLY_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "url": "${webhookUrl}",
+    "events": ["invitee.created", "invitee.canceled"],
+    "organization": "YOUR_CALENDLY_ORG_URI",
+    "scope": "organization"
+  }'`;
+                      copyToClipboard(code, "calendly_api");
+                    }}
+                    className="text-xs h-7 gap-1"
+                  >
+                    <Copy className="h-3 w-3" />
+                    Copy API Command
+                  </Button>
+                  <pre className="p-3 rounded-xl bg-muted/40 border border-border font-mono text-[11px] leading-relaxed overflow-x-auto text-foreground">{`curl -X POST https://api.calendly.com/webhook_subscriptions \\
+  -H "Authorization: Bearer YOUR_CALENDLY_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "url": "${webhookUrl}",
+    "events": ["invitee.created", "invitee.canceled"],
+    "organization": "YOUR_CALENDLY_ORG_URI",
+    "scope": "organization"
+  }'`}</pre>
+                </div>
+                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300">
+                  <strong>Important:</strong> Add a &apos;Phone Number&apos; question to each Calendly Event Type so the invitee&apos;s phone is captured for CRM lead creation.
+                </div>
               </div>
             )}
           </div>
@@ -1368,6 +1521,36 @@ export function GenericIntegrationDetail() {
           )}
         </div>
       )}
+
+      {/* ── Disconnect Confirmation Dialog ─────────────────────────────────── */}
+      <Dialog open={isDisconnectOpen} onOpenChange={(o) => { if (!disconnecting) setIsDisconnectOpen(o); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-foreground">
+              <Trash2 className="h-5 w-5 text-destructive" />
+              Disconnect {channelName}?
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Stored API credentials and webhook keys will be permanently deleted. Leads already in the CRM are kept. This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4 gap-2">
+            <Button variant="outline" size="sm" onClick={() => setIsDisconnectOpen(false)} disabled={disconnecting} className="text-xs">
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={handleDisconnect}
+              disabled={disconnecting}
+              className="text-xs gap-1.5"
+            >
+              {disconnecting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+              Disconnect
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ── Rotate Key Confirmation Dialog ────────────────────────────────── */}
       <Dialog open={isRotateConfirmOpen} onOpenChange={setIsRotateConfirmOpen}>
