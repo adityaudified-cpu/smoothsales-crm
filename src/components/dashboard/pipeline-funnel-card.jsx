@@ -16,8 +16,8 @@ export function PipelineFunnelCard({
 }) {
   const [view, setView] = useState("deals");
 
-  const maxLeadCount = Math.max(1, ...leadFunnel.map((s) => Number(s.count || 0)));
-  const maxDealCount = Math.max(1, ...dealPipeline.map((s) => Number(s.count || 0)));
+  const maxLeadCount = leadFunnel.reduce((max, s) => Math.max(max, Number(s.count || 0)), 1);
+  const maxDealCount = dealPipeline.reduce((max, s) => Math.max(max, Number(s.count || 0)), 1);
   const stalledCount = Number(kpis?.stalledDealsCount ?? 0);
 
   return (
