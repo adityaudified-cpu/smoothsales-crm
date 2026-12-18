@@ -13,6 +13,7 @@ export const followupsApi = {
     search = "",
     page = 0,
     size = 25,
+    signal,
   } = {}) =>
     apiRequest("/followups", {
       query: {
@@ -28,6 +29,7 @@ export const followupsApi = {
         page,
         size,
       },
+      signal,
     }),
 
   get: (id) => apiRequest(`/followups/${id}`),

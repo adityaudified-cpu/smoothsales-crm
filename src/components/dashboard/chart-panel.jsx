@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ResponsiveContainer,
@@ -64,6 +64,11 @@ const MODES = [
 
 export function ChartPanel({ series = [], range = "7d", loading = false }) {
   const [mode, setMode] = useState("leads");
+
+  const uid = useId();
+  const gradLeads = `${uid}-leads`;
+  const gradQualified = `${uid}-qualified`;
+  const gradConv = `${uid}-conv`;
 
   const hasData = useMemo(
     () =>
@@ -204,11 +209,11 @@ export function ChartPanel({ series = [], range = "7d", loading = false }) {
             {mode === "leads" ? (
               <AreaChart data={enrichedSeries} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                 <defs>
-                  <linearGradient id="dashLeadsFill" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient id={gradLeads} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="hsl(var(--chart-1))" stopOpacity={0.22} />
                     <stop offset="95%" stopColor="hsl(var(--chart-1))" stopOpacity={0.0} />
                   </linearGradient>
-                  <linearGradient id="dashQualifiedFill" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient id={gradQualified} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="hsl(var(--chart-4))" stopOpacity={0.22} />
                     <stop offset="95%" stopColor="hsl(var(--chart-4))" stopOpacity={0.0} />
                   </linearGradient>
@@ -217,9 +222,9 @@ export function ChartPanel({ series = [], range = "7d", loading = false }) {
                 <XAxis dataKey="label" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
                 <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip content={<CustomVelocityTooltip />} />
-                <Area type="monotone" dataKey="leads" name="New Leads" stroke="hsl(var(--chart-1))" strokeWidth={2} fill="url(#dashLeadsFill)" />
+                <Area type="monotone" dataKey="leads" name="New Leads" stroke="hsl(var(--chart-1))" strokeWidth={2} fill={`url(#${gradLeads})`} />
                 <Area type="monotone" dataKey="worked" name="Worked" stroke="hsl(var(--chart-3))" strokeWidth={2} fillOpacity={0} />
-                <Area type="monotone" dataKey="qualified" name="Qualified+" stroke="hsl(var(--chart-4))" strokeWidth={2} fill="url(#dashQualifiedFill)" />
+                <Area type="monotone" dataKey="qualified" name="Qualified+" stroke="hsl(var(--chart-4))" strokeWidth={2} fill={`url(#${gradQualified})`} />
               </AreaChart>
             ) : mode === "outreach" ? (
               <BarChart data={enrichedSeries} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
@@ -234,7 +239,7 @@ export function ChartPanel({ series = [], range = "7d", loading = false }) {
             ) : (
               <ComposedChart data={enrichedSeries} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                 <defs>
-                  <linearGradient id="dashConvFill" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient id={gradConv} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="hsl(var(--chart-1))" stopOpacity={0.18} />
                     <stop offset="95%" stopColor="hsl(var(--chart-1))" stopOpacity={0.0} />
                   </linearGradient>

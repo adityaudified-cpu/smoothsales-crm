@@ -99,12 +99,16 @@ export function DashboardOverviewClient() {
   }, [loadDashboard]);
 
   useEffect(() => {
-    const refresh = () => loadDashboard({ silent: true });
+    let debounceTimer;
+    const refresh = () => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => loadDashboard({ silent: true }), 500);
+    };
     const u1 = subscribeCrmQueue("/user/queue/reminders", refresh);
     const u2 = subscribeCrmQueue("/user/queue/disposition", refresh);
     const u3 = subscribeCrmQueue("/user/queue/notifications", refresh);
     window.addEventListener("smoothsales:lead-updated", refresh);
-    return () => { u1(); u2(); u3(); window.removeEventListener("smoothsales:lead-updated", refresh); };
+    return () => { clearTimeout(debounceTimer); u1(); u2(); u3(); window.removeEventListener("smoothsales:lead-updated", refresh); };
   }, [loadDashboard]);
 
   const kpis = overview?.kpis || null;
@@ -273,34 +277,32 @@ export function DashboardOverviewClient() {
       <RecentActivityCard activities={overview?.recentActivities || []} loading={loading && !overview} />
 
       {/* ── Add Lead Modal ── */}
-      {addLeadOpen && (
-        <LeadFormDialog
-          open={addLeadOpen}
-          onOpenChange={setAddLeadOpen}
-          onSubmit={async (values) => {
-            const created = await customersApi.create(leadToCustomerRequest(values));
-            if (created?.id && values.next_followup) {
-              try {
-                await followupsApi.create({
-                  customerId: created.id,
-                  title: `Follow-up: ${values.lead_name}`,
-                  dueAt: values.next_followup,
-                  type: "CALL",
-                  priority: "NORMAL",
-                });
-              } catch {}
-            }
-            setAddLeadOpen(false);
-            toast.success(`${values.lead_name} added to pipeline`, {
-              action: created?.id
-                ? { label: "Open Lead", onClick: () => router.push(`/leads/active/${encodeLeadId(created.id)}`) }
-                : undefined,
-            });
-            window.dispatchEvent(new Event("smoothsales:lead-updated"));
-            loadDashboard({ silent: true });
-          }}
-        />
-      )}
+      <LeadFormDialog
+        open={addLeadOpen}
+        onOpenChange={setAddLeadOpen}
+        onSubmit={async (values) => {
+          const created = await customersApi.create(leadToCustomerRequest(values));
+          if (created?.id && values.next_followup) {
+            try {
+              await followupsApi.create({
+                customerId: created.id,
+                title: `Follow-up: ${values.lead_name}`,
+                dueAt: values.next_followup,
+                type: "CALL",
+                priority: "NORMAL",
+              });
+            } catch {}
+          }
+          setAddLeadOpen(false);
+          toast.success(`${values.lead_name} added to pipeline`, {
+            action: created?.id
+              ? { label: "Open Lead", onClick: () => router.push(`/leads/active/${encodeLeadId(created.id)}`) }
+              : undefined,
+          });
+          window.dispatchEvent(new Event("smoothsales:lead-updated"));
+          loadDashboard({ silent: true });
+        }}
+      />
     </div>
   );
 }

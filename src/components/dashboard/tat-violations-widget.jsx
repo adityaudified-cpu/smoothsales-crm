@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { formatDistanceToNowStrict } from "date-fns";
 import {
@@ -41,7 +41,12 @@ export function TatViolationsWidget({ scope = "team", onActionComplete = null })
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
 
-  const loadQueue = useCallback(async (targetTab = tab) => {
+  const abortRef = useRef(null);
+
+  const loadQueue = useCallback(async (targetTab) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setError(null);
     try {
       const apiScope = scope === "my" ? "my" : "team";
@@ -52,7 +57,9 @@ export function TatViolationsWidget({ scope = "team", onActionComplete = null })
         scope: apiScope,
         page: 0,
         size: 6,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       const nextCounts = {
         overdue: Number(data?.overdueCount || 0),
         today: Number(data?.dueTodayCount || 0),
@@ -68,23 +75,27 @@ export function TatViolationsWidget({ scope = "team", onActionComplete = null })
           scope: apiScope,
           page: 0,
           size: 6,
+          signal: controller.signal,
         });
+        if (controller.signal.aborted) return;
         setTab("today");
         setItems(todayData?.items || []);
       } else {
         setItems(data?.items || []);
       }
     } catch (err) {
+      if (err?.name === "AbortError") return;
       setError(err?.message || "Could not load follow-up queue");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [tab, scope]);
+  }, [scope]);
 
   useEffect(() => {
     setLoading(true);
     loadQueue(tab);
-  }, [scope, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => abortRef.current?.abort();
+  }, [scope, tab, loadQueue]);
 
   useEffect(() => {
     const refresh = () => loadQueue(tab);

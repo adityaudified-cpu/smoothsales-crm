@@ -11,6 +11,7 @@ import {
   MessageCircle,
   PhoneCall,
   Sparkles,
+  Zap,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -30,7 +31,10 @@ const CATEGORY_ICON = {
   WHATSAPP: { icon: MessageCircle, tone: "bg-info/10 text-info" },
   PIPELINE: { icon: Sparkles, tone: "bg-primary/10 text-primary" },
   NOTE: { icon: FileText, tone: "bg-muted text-muted-foreground" },
+  DEFAULT: { icon: Zap, tone: "bg-muted text-muted-foreground" },
 };
+
+const MAX_VISIBLE = 8;
 
 function matchesCategory(item, category) {
   const cat = String(item.category || "").toUpperCase();
@@ -111,9 +115,9 @@ export function RecentActivityCard({ activities = [], loading = false }) {
           </div>
         ) : (
           <div className="divide-y divide-border/70 text-xs">
-            {visible.slice(0, 8).map((event) => {
-              const catKey = String(event.category || "PIPELINE").toUpperCase();
-              const catMeta = CATEGORY_ICON[catKey] || CATEGORY_ICON.PIPELINE;
+            {visible.slice(0, MAX_VISIBLE).map((event) => {
+              const catKey = String(event.category || "").toUpperCase();
+              const catMeta = CATEGORY_ICON[catKey] || CATEGORY_ICON.DEFAULT;
               const Icon = catMeta.icon;
               const leadHref = event.customerId
                 ? `/leads/active/${encodeLeadId(event.customerId)}`
@@ -162,9 +166,13 @@ export function RecentActivityCard({ activities = [], loading = false }) {
                   <div className="flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums shrink-0 whitespace-nowrap">
                     <Clock className="h-3 w-3" />
                     <span>
-                      {event.ts
-                        ? formatDistanceToNowStrict(new Date(event.ts), { addSuffix: true })
-                        : "Just now"}
+                      {(() => {
+                        if (!event.ts) return "Just now";
+                        const d = new Date(event.ts);
+                        return isNaN(d.getTime())
+                          ? "Just now"
+                          : formatDistanceToNowStrict(d, { addSuffix: true });
+                      })()}
                     </span>
                   </div>
                 </div>
