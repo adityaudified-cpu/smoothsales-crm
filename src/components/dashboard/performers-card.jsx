@@ -47,6 +47,11 @@ function metricSub(rep, metric) {
   return "";
 }
 
+const TONE_CLASS = {
+  success: "text-success",
+  warning: "text-warning",
+};
+
 function RepRow({ rep, idx, metric, rankLabel, tone = "success" }) {
   return (
     <Link
@@ -81,7 +86,7 @@ function RepRow({ rep, idx, metric, rankLabel, tone = "success" }) {
           {metricSub(rep, metric)}
         </div>
       </div>
-      <span className={cn("text-xs font-mono font-bold tabular-nums shrink-0", `text-${tone}`)}>
+      <span className={cn("text-xs font-mono font-bold tabular-nums shrink-0", TONE_CLASS[tone] || "text-success")}>
         {metricValue(rep, metric)}
       </span>
     </Link>

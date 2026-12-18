@@ -6,15 +6,13 @@ import { useSearchParams } from "next/navigation";
 import { format, formatDistanceToNowStrict, subDays, startOfDay, endOfDay, parseISO } from "date-fns";
 import {
   Activity, AlertCircle, ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight,
-  Clock, Download, Edit3, FileText, Filter, MessageCircle, PhoneCall, Plus,
+  Clock, Edit3, FileText, MessageCircle, PhoneCall, Plus,
   RefreshCw, Search, TrendingUp, UserCheck, X, SlidersHorizontal, Calendar,
-  Users, Tag, Layers, BarChart2, Eye, ChevronDown, Check, Inbox, ArrowRight,
+  Users, Tag, Layers, Eye, ChevronDown, Check, Inbox, ArrowRight,
 } from "lucide-react";
-import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -26,9 +24,10 @@ import { cn } from "@/lib/utils";
 
 // ─── API ──────────────────────────────────────────────────────────────────────
 const activityLogApi = {
-  list: ({ page = 0, size = 50, search, actorId, teamId, action, entityType, from, to, scope } = {}) =>
+  list: ({ page = 0, size = 50, search, actorId, actorIds, teamId, teamIds, action, entityType, from, to, scope, signal } = {}) =>
     apiRequest("/activity-log", {
-      query: { page, size, search, actorId, teamId, action, entityType, from, to, scope },
+      query: { page, size, search, actorId, actorIds, teamId, teamIds, action, entityType, from, to, scope },
+      signal,
     }).then(unwrapPage),
 };
 
@@ -39,7 +38,6 @@ const ACTION_GROUPS = [
     actions: [
       { value: "LEAD_CREATED", label: "Lead Created" },
       { value: "LEAD_UPDATED", label: "Lead Updated" },
-      { value: "LEAD_DELETED", label: "Lead Deleted" },
       { value: "STAGE_CHANGED", label: "Stage Changed" },
       { value: "ASSIGNMENT_CHANGED", label: "Assignment Changed" },
     ],
@@ -57,10 +55,7 @@ const ACTION_GROUPS = [
     label: "Follow-ups",
     actions: [
       { value: "REMINDER_SET", label: "Follow-up Set" },
-      { value: "REMINDER_UPDATED", label: "Follow-up Updated" },
       { value: "REMINDER_COMPLETED", label: "Follow-up Completed" },
-      { value: "REMINDER_CANCELLED", label: "Follow-up Cancelled" },
-      { value: "REMINDER_SNOOZED", label: "Follow-up Snoozed" },
     ],
   },
   {
@@ -173,6 +168,7 @@ function MultiSelectPopover({ label, icon: Icon, options, selected, onChange, gr
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search..."
+              aria-label={`Search ${label.toLowerCase()}`}
               className="w-full h-7 pl-7 pr-2 text-xs rounded-md border border-border bg-background outline-none focus:ring-1 focus:ring-primary/40"
             />
           </div>
@@ -317,37 +313,60 @@ function FilterChip({ label, onRemove }) {
 }
 
 // ─── Detail Renderer ──────────────────────────────────────────────────────────
-function renderDetail(action, details) {
-  if (!details) return null;
-  const d = typeof details === "string" ? (() => { try { return JSON.parse(details); } catch { return { note: details }; } })() : details;
+function toIsoBound(dateStr, isEnd) {
+  if (!dateStr) return undefined;
+  try {
+    const parsed = parseISO(dateStr);
+    if (Number.isNaN(parsed.getTime())) return undefined;
+    return (isEnd ? endOfDay(parsed) : startOfDay(parsed)).toISOString();
+  } catch {
+    return undefined;
+  }
+}
 
-  const Row = ({ label, value, highlight }) =>
-    value != null && value !== "" ? (
-      <span className={cn("inline-flex items-center gap-1", highlight && "font-medium text-foreground")}>
-        {label && <span className="text-muted-foreground">{label}:</span>}
-        <span>{String(value)}</span>
-      </span>
-    ) : null;
+function renderDetail(action, details, description) {
+  const fallback = description ? (
+    <span className="text-[11px] text-muted-foreground">{description}</span>
+  ) : null;
+
+  if (!details) return fallback;
+  const d =
+    typeof details === "string"
+      ? (() => {
+          try {
+            const parsed = JSON.parse(details);
+            return parsed && typeof parsed === "object" ? parsed : { note: details };
+          } catch {
+            return { note: details };
+          }
+        })()
+      : details;
 
   const Arrow = () => <ArrowRight className="h-3 w-3 text-muted-foreground shrink-0" />;
 
   switch (action) {
     case "STAGE_CHANGED":
-      return (
-        <span className="inline-flex items-center gap-1.5 flex-wrap">
-          {d.fromStage && <Badge variant="outline" className="text-[10px] h-4 px-1.5">{d.fromStage}</Badge>}
-          {d.fromStage && d.toStage && <Arrow />}
-          {d.toStage && <Badge className="text-[10px] h-4 px-1.5 bg-violet-500/10 text-violet-600 border-violet-200">{d.toStage}</Badge>}
-        </span>
-      );
+      if (d.fromStage || d.toStage) {
+        return (
+          <span className="inline-flex items-center gap-1.5 flex-wrap">
+            {d.fromStage && <Badge variant="outline" className="text-[10px] h-4 px-1.5">{d.fromStage}</Badge>}
+            {d.fromStage && d.toStage && <Arrow />}
+            {d.toStage && <Badge className="text-[10px] h-4 px-1.5 bg-violet-500/10 text-violet-600 border-violet-200">{d.toStage}</Badge>}
+          </span>
+        );
+      }
+      return fallback;
     case "ASSIGNMENT_CHANGED":
-      return (
-        <span className="inline-flex items-center gap-1.5 flex-wrap">
-          {d.fromUser && <span className="text-muted-foreground text-[11px]">{d.fromUser}</span>}
-          {d.fromUser && d.toUser && <Arrow />}
-          {d.toUser && <span className="font-medium text-[11px]">{d.toUser}</span>}
-        </span>
-      );
+      if (d.fromUser || d.toUser) {
+        return (
+          <span className="inline-flex items-center gap-1.5 flex-wrap">
+            {d.fromUser && <span className="text-muted-foreground text-[11px]">{d.fromUser}</span>}
+            {d.fromUser && d.toUser && <Arrow />}
+            {d.toUser && <span className="font-medium text-[11px]">{d.toUser}</span>}
+          </span>
+        );
+      }
+      return fallback;
     case "LEAD_UPDATED":
       if (d.changes && Array.isArray(d.changes)) {
         return (
@@ -364,35 +383,41 @@ function renderDetail(action, details) {
           </span>
         );
       }
-      return d.summary ? <span className="text-[11px] text-muted-foreground">{d.summary}</span> : null;
+      return d.summary ? <span className="text-[11px] text-muted-foreground">{d.summary}</span> : fallback;
     case "CALL_MADE":
     case "CALL_RECEIVED":
     case "CALL_MISSED":
-      return (
-        <span className="inline-flex items-center gap-2 flex-wrap text-[11px]">
-          {d.duration && <span className="text-muted-foreground">Duration: <span className="font-medium text-foreground">{d.duration}</span></span>}
-          {d.disposition && <Badge variant="outline" className="text-[10px] h-4 px-1.5">{d.disposition}</Badge>}
-          {d.phone && <span className="text-muted-foreground">{d.phone}</span>}
-        </span>
-      );
+      if (d.duration || d.disposition || d.phone) {
+        return (
+          <span className="inline-flex items-center gap-2 flex-wrap text-[11px]">
+            {d.duration && <span className="text-muted-foreground">Duration: <span className="font-medium text-foreground">{d.duration}</span></span>}
+            {d.disposition && <Badge variant="outline" className="text-[10px] h-4 px-1.5">{d.disposition}</Badge>}
+            {d.phone && <span className="text-muted-foreground">{d.phone}</span>}
+          </span>
+        );
+      }
+      return fallback;
     case "REMINDER_SET":
-    case "REMINDER_UPDATED":
-      return (
-        <span className="inline-flex items-center gap-2 flex-wrap text-[11px]">
-          {d.type && <Badge variant="outline" className="text-[10px] h-4 px-1.5">{d.type}</Badge>}
-          {d.scheduledAt && <span className="text-muted-foreground">Due: <span className="font-medium text-foreground">{d.scheduledAt}</span></span>}
-          {d.note && <span className="text-muted-foreground truncate max-w-[200px]">{d.note}</span>}
-        </span>
-      );
+    case "REMINDER_COMPLETED":
+      if (d.type || d.scheduledAt || d.note) {
+        return (
+          <span className="inline-flex items-center gap-2 flex-wrap text-[11px]">
+            {d.type && <Badge variant="outline" className="text-[10px] h-4 px-1.5">{d.type}</Badge>}
+            {d.scheduledAt && <span className="text-muted-foreground">Due: <span className="font-medium text-foreground">{d.scheduledAt}</span></span>}
+            {d.note && <span className="text-muted-foreground truncate max-w-[200px]">{d.note}</span>}
+          </span>
+        );
+      }
+      return fallback;
     case "WHATSAPP_SENT":
     case "WHATSAPP_RECEIVED":
       return d.message ? (
-        <span className="text-[11px] text-muted-foreground truncate max-w-[300px] italic">"{d.message}"</span>
-      ) : null;
+        <span className="text-[11px] text-muted-foreground truncate max-w-[300px] italic">&ldquo;{d.message}&rdquo;</span>
+      ) : fallback;
     case "NOTE_ADDED":
       return d.content ? (
-        <span className="text-[11px] text-muted-foreground truncate max-w-[300px] italic">"{d.content}"</span>
-      ) : null;
+        <span className="text-[11px] text-muted-foreground truncate max-w-[300px] italic">&ldquo;{d.content}&rdquo;</span>
+      ) : fallback;
     case "DOCUMENT_UPLOADED":
     case "DOCUMENT_SHARED":
       return d.fileName ? (
@@ -401,11 +426,11 @@ function renderDetail(action, details) {
           <span className="font-medium">{d.fileName}</span>
           {d.fileSize && <span className="text-muted-foreground">({d.fileSize})</span>}
         </span>
-      ) : null;
+      ) : fallback;
     default:
       if (d.description) return <span className="text-[11px] text-muted-foreground">{d.description}</span>;
-      if (d.note) return <span className="text-[11px] text-muted-foreground italic">"{d.note}"</span>;
-      return null;
+      if (d.note) return <span className="text-[11px] text-muted-foreground italic">&ldquo;{d.note}&rdquo;</span>;
+      return fallback;
   }
 }
 
@@ -413,8 +438,8 @@ function renderDetail(action, details) {
 function ActivityRow({ item }) {
   const meta = ACTION_META[item.action] || ACTION_META.DEFAULT;
   const Icon = meta.icon;
-  const detail = renderDetail(item.action, item.details);
-  const leadId = item.entityType === "LEAD" && item.entityId ? encodeLeadId(item.entityId) : null;
+  const detail = renderDetail(item.action, item.details, item.description);
+  const leadId = item.entityId ? encodeLeadId(item.entityId) : null;
 
   return (
     <div className="group flex items-start gap-3 px-4 py-3 hover:bg-muted/30 transition-colors border-b border-border/50 last:border-0">
@@ -439,7 +464,7 @@ function ActivityRow({ item }) {
               <span className="text-muted-foreground/40 text-xs">·</span>
               {leadId ? (
                 <Link
-                  href={`/leads/${leadId}`}
+                  href={`/leads/active/${leadId}`}
                   className="text-xs font-medium text-primary hover:underline inline-flex items-center gap-0.5"
                 >
                   {item.entityName}
@@ -555,8 +580,19 @@ function ActivityLogContent() {
 
   // Load users & teams once
   useEffect(() => {
-    usersApi.list({ size: 200 }).then((r) => setUsers(r.items || [])).catch(() => {});
-    teamsApi.list().then((r) => setTeams(Array.isArray(r) ? r : r.items || [])).catch(() => {});
+    usersApi
+      .list({ size: 200 })
+      .then((r) => setUsers(r?.items || r?.content || (Array.isArray(r) ? r : [])))
+      .catch(() =>
+        usersApi
+          .assignable()
+          .then((r) => setUsers(Array.isArray(r) ? r : r?.items || r?.content || []))
+          .catch(() => {})
+      );
+    teamsApi
+      .list()
+      .then((r) => setTeams(Array.isArray(r) ? r : r?.items || r?.content || []))
+      .catch(() => {});
   }, []);
 
   const fetchData = useCallback(async () => {
@@ -570,21 +606,23 @@ function ActivityLogContent() {
         page,
         size: pageSize,
         search: search || undefined,
-        actorId: selectedActors.length === 1 ? selectedActors[0] : undefined,
-        teamId: selectedTeams.length === 1 ? selectedTeams[0] : undefined,
+        actorIds: selectedActors.length > 0 ? selectedActors : undefined,
+        teamIds: selectedTeams.length > 0 ? selectedTeams : undefined,
         action: selectedActions.length > 0 ? selectedActions.join(",") : undefined,
         entityType: selectedEntityTypes.length > 0 ? selectedEntityTypes.join(",") : undefined,
-        from: dateFrom || undefined,
-        to: dateTo || undefined,
+        from: toIsoBound(dateFrom, false),
+        to: toIsoBound(dateTo, true),
         scope: scope !== "all" ? scope : undefined,
+        signal: ctrl.signal,
       });
+      if (ctrl.signal.aborted) return;
       setItems(result.items || []);
       setTotal(result.total || 0);
       setTotalPages(result.totalPages || 1);
     } catch (err) {
       if (err.name !== "AbortError") setError(err.message || "Failed to load activity log");
     } finally {
-      setLoading(false);
+      if (!ctrl.signal.aborted) setLoading(false);
     }
   }, [page, pageSize, search, selectedActions, selectedEntityTypes, selectedActors, selectedTeams, dateFrom, dateTo, scope]);
 
@@ -616,14 +654,22 @@ function ActivityLogContent() {
     (dateFrom || dateTo ? 1 : 0) +
     (scope !== "all" ? 1 : 0);
 
-  const userOptions = users.map((u) => ({ value: String(u.id), label: u.name || u.email || String(u.id) }));
+  const userOptions = users.map((u) => ({
+    value: String(u.id),
+    label:
+      u.fullName ||
+      [u.firstName, u.lastName].filter(Boolean).join(" ") ||
+      u.name ||
+      u.email ||
+      String(u.id),
+  }));
   const teamOptions = teams.map((t) => ({ value: String(t.id), label: t.name || String(t.id) }));
 
   return (
     <div className="flex flex-col h-full">
       <PageHeader
         title="Activity Log"
-        description="Complete audit trail of all CRM actions and changes"
+        subtitle="Complete audit trail of all CRM actions and changes"
         actions={
           <Button variant="outline" size="sm" onClick={fetchData} disabled={loading} className="gap-1.5">
             <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
@@ -783,7 +829,7 @@ function ActivityLogContent() {
           <div className="m-4 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0" />
             {error}
-            <button onClick={fetchData} className="ml-auto text-xs underline">Retry</button>
+            <button type="button" onClick={fetchData} className="ml-auto text-xs underline">Retry</button>
           </div>
         )}
 
@@ -869,6 +915,7 @@ function ActivityLogContent() {
               return (
                 <button
                   key={p}
+                  type="button"
                   onClick={() => setPage(p)}
                   disabled={loading}
                   className={cn(

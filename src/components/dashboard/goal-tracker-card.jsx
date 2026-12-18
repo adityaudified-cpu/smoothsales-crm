@@ -27,7 +27,7 @@ export function GoalTrackerCard({ leaderboard = [], loading = false }) {
         const actual =
           metric === "calls"
             ? Number(rep.callsInRange ?? 0)
-            : Number(rep.leadsWorked ?? rep.callsInRange ?? 0);
+            : Number(rep.workedInRange ?? rep.leadsWorked ?? 0);
         const target =
           metric === "calls"
             ? Number(rep.dailyCallTarget ?? DEFAULT_CALL_TARGET)

@@ -47,7 +47,7 @@ export function LeadSourceCard({ leadSources = [], loading = false }) {
       .sort((a, b) => Number(b.count) - Number(a.count))
       .slice(0, 6)
       .map((x) => ({
-        name: x.source || x.label || "Unknown",
+        name: x.label || x.source || "Unknown",
         value: Number(x.count || 0),
         pct: total > 0 ? Math.round((Number(x.count) * 100) / total) : 0,
       }));

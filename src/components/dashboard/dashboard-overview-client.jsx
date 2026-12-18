@@ -122,8 +122,8 @@ export function DashboardOverviewClient() {
   const waReplied = Number(kpis?.waRepliedInRange ?? 0);
   const generatedLabel = overview?.generatedAt ? format(new Date(overview.generatedAt), "hh:mm a") : null;
 
-  // Derive lead sources from overview — backend may return leadSources array or we derive from leadFunnel
-  const leadSources = overview?.leadSources || overview?.leadSourceBreakdown || [];
+  // Backend returns `sources` (List<SourceItem>); support legacy aliases defensively
+  const leadSources = overview?.sources || overview?.leadSources || overview?.leadSourceBreakdown || [];
 
   return (
     <div className="space-y-5">
