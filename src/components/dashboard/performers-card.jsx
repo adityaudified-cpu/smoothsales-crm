@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Award, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowRight, Award, Clock, TrendingDown, TrendingUp } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { id: "calls", label: "Calls" },
   { id: "connect", label: "Connect %" },
-  { id: "value", label: "Won Value" },
+  { id: "value", label: "Won ₹" },
+  { id: "talk", label: "Talk Time" },
 ];
 
 const RANK_STYLES = [
@@ -26,13 +27,15 @@ function sortLeaderboard(leaderboard, metric) {
   if (metric === "calls") return arr.sort((a, b) => Number(b.callsInRange || 0) - Number(a.callsInRange || 0));
   if (metric === "connect") return arr.sort((a, b) => Number(b.connectRate || 0) - Number(a.connectRate || 0));
   if (metric === "value") return arr.sort((a, b) => Number(b.wonValueInRange || 0) - Number(a.wonValueInRange || 0));
+  if (metric === "talk") return arr.sort((a, b) => Number(b.totalTalkSeconds || 0) - Number(a.totalTalkSeconds || 0));
   return arr;
 }
 
 function metricValue(rep, metric) {
-  if (metric === "calls") return `${rep.callsInRange ?? 0} calls`;
+  if (metric === "calls") return `${rep.callsInRange ?? 0}`;
   if (metric === "connect") return `${rep.connectRate ?? 0}%`;
   if (metric === "value") return formatINRCompact(rep.wonValueInRange, { zeroLabel: "₹0" });
+  if (metric === "talk") return formatDurationCompact(rep.totalTalkSeconds);
   return "—";
 }
 
@@ -40,14 +43,55 @@ function metricSub(rep, metric) {
   if (metric === "calls") return `${rep.connectRate ?? 0}% connect · ${formatDurationCompact(rep.totalTalkSeconds)}`;
   if (metric === "connect") return `${rep.callsInRange ?? 0} calls · ${formatDurationCompact(rep.totalTalkSeconds)} talk`;
   if (metric === "value") return `${rep.callsInRange ?? 0} calls · ${rep.connectRate ?? 0}% connect`;
+  if (metric === "talk") return `${rep.callsInRange ?? 0} calls · ${rep.connectRate ?? 0}% connect`;
   return "";
+}
+
+function RepRow({ rep, idx, metric, rankLabel, tone = "success" }) {
+  return (
+    <Link
+      href={`/leads/active?owner=${encodeURIComponent(rep.name)}`}
+      className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-muted/40 transition-colors group"
+    >
+      {rankLabel !== undefined ? (
+        <Badge
+          variant="outline"
+          className={cn(
+            "h-5 w-5 p-0 flex items-center justify-center text-[10px] font-bold shrink-0 rounded-full",
+            RANK_STYLES[idx] || "bg-muted text-muted-foreground border-border"
+          )}
+        >
+          {rankLabel}
+        </Badge>
+      ) : (
+        <span className="h-5 w-5 flex items-center justify-center text-[10px] font-bold text-muted-foreground shrink-0">
+          {idx + 1}
+        </span>
+      )}
+      <Avatar className="h-6 w-6 border border-border shrink-0">
+        <AvatarFallback className="text-[9px] font-semibold bg-accent text-accent-foreground">
+          {rep.initials || "U"}
+        </AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1">
+        <div className="text-xs font-semibold text-foreground group-hover:text-primary truncate">
+          {rep.name}
+        </div>
+        <div className="text-[10px] text-muted-foreground truncate">
+          {metricSub(rep, metric)}
+        </div>
+      </div>
+      <span className={cn("text-xs font-mono font-bold tabular-nums shrink-0", `text-${tone}`)}>
+        {metricValue(rep, metric)}
+      </span>
+    </Link>
+  );
 }
 
 export function PerformersCard({ leaderboard = [], loading = false }) {
   const [metric, setMetric] = useState("calls");
 
   const sorted = useMemo(() => sortLeaderboard(leaderboard, metric), [leaderboard, metric]);
-
   const top3 = sorted.slice(0, 3);
   const bottom3 = sorted.length >= 6 ? sorted.slice(-3).reverse() : [];
 
@@ -71,7 +115,7 @@ export function PerformersCard({ leaderboard = [], loading = false }) {
                 type="button"
                 onClick={() => setMetric(tab.id)}
                 className={cn(
-                  "px-2.5 py-1 rounded-md font-medium transition-colors",
+                  "px-2 py-1 rounded-md font-medium transition-colors",
                   metric === tab.id
                     ? "bg-card text-foreground shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
@@ -107,39 +151,9 @@ export function PerformersCard({ leaderboard = [], loading = false }) {
                   Top Performers
                 </span>
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-0.5">
                 {top3.map((rep, idx) => (
-                  <Link
-                    key={rep.userId}
-                    href={`/leads/active?owner=${encodeURIComponent(rep.name)}`}
-                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-muted/40 transition-colors group"
-                  >
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "h-5 w-5 p-0 flex items-center justify-center text-[10px] font-bold shrink-0 rounded-full",
-                        RANK_STYLES[idx] || "bg-muted text-muted-foreground border-border"
-                      )}
-                    >
-                      {idx + 1}
-                    </Badge>
-                    <Avatar className="h-6 w-6 border border-border shrink-0">
-                      <AvatarFallback className="text-[9px] font-semibold bg-accent text-accent-foreground">
-                        {rep.initials || "U"}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-foreground group-hover:text-primary truncate">
-                        {rep.name}
-                      </div>
-                      <div className="text-[10px] text-muted-foreground truncate">
-                        {metricSub(rep, metric)}
-                      </div>
-                    </div>
-                    <span className="text-xs font-mono font-bold text-success tabular-nums shrink-0">
-                      {metricValue(rep, metric)}
-                    </span>
-                  </Link>
+                  <RepRow key={rep.userId} rep={rep} idx={idx} metric={metric} rankLabel={idx + 1} tone="success" />
                 ))}
               </div>
             </div>
@@ -153,33 +167,9 @@ export function PerformersCard({ leaderboard = [], loading = false }) {
                     Needs Coaching
                   </span>
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-0.5">
                   {bottom3.map((rep, idx) => (
-                    <Link
-                      key={rep.userId}
-                      href={`/leads/active?owner=${encodeURIComponent(rep.name)}`}
-                      className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-muted/40 transition-colors group"
-                    >
-                      <span className="h-5 w-5 flex items-center justify-center text-[10px] font-bold text-muted-foreground shrink-0">
-                        {sorted.length - idx}
-                      </span>
-                      <Avatar className="h-6 w-6 border border-border shrink-0">
-                        <AvatarFallback className="text-[9px] font-semibold bg-accent text-accent-foreground">
-                          {rep.initials || "U"}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-semibold text-foreground group-hover:text-primary truncate">
-                          {rep.name}
-                        </div>
-                        <div className="text-[10px] text-muted-foreground truncate">
-                          {metricSub(rep, metric)}
-                        </div>
-                      </div>
-                      <span className="text-xs font-mono font-semibold text-warning tabular-nums shrink-0">
-                        {metricValue(rep, metric)}
-                      </span>
-                    </Link>
+                    <RepRow key={rep.userId} rep={rep} idx={idx} metric={metric} rankLabel={undefined} tone="warning" />
                   ))}
                 </div>
               </div>

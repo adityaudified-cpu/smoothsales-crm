@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   Users,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/page-header";
@@ -21,6 +22,8 @@ import { PipelineFunnelCard } from "@/components/dashboard/pipeline-funnel-card"
 import { TatViolationsWidget } from "@/components/dashboard/tat-violations-widget";
 import { PerformersCard } from "@/components/dashboard/performers-card";
 import { RecentActivityCard } from "@/components/dashboard/recent-activity-card";
+import { LeadSourceCard } from "@/components/dashboard/lead-source-card";
+import { GoalTrackerCard } from "@/components/dashboard/goal-tracker-card";
 import { LeadFormDialog } from "@/components/leads/lead-form-dialog";
 import { dashboardApi } from "@/lib/api/dashboard";
 import { customersApi } from "@/lib/api/customers";
@@ -119,6 +122,9 @@ export function DashboardOverviewClient() {
   const waReplied = Number(kpis?.waRepliedInRange ?? 0);
   const generatedLabel = overview?.generatedAt ? format(new Date(overview.generatedAt), "hh:mm a") : null;
 
+  // Derive lead sources from overview — backend may return leadSources array or we derive from leadFunnel
+  const leadSources = overview?.leadSources || overview?.leadSourceBreakdown || [];
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -184,7 +190,7 @@ export function DashboardOverviewClient() {
         </Card>
       )}
 
-      {/* Row 1: 4 KPI Cards */}
+      {/* ── Band 1: 4 KPI Stat Cards ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
           label="Active Pipeline Leads"
@@ -228,7 +234,7 @@ export function DashboardOverviewClient() {
         />
       </div>
 
-      {/* Row 2: Chart + Pipeline Funnel */}
+      {/* ── Band 2: Velocity Chart + Pipeline Funnel ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-7">
           <ChartPanel series={overview?.velocitySeries || []} range={range} loading={loading && !overview} />
@@ -243,7 +249,7 @@ export function DashboardOverviewClient() {
         </div>
       </div>
 
-      {/* Row 3: Follow-up Queue + Top/Bottom Performers */}
+      {/* ── Band 3: Follow-up Queue + Top/Bottom Performers ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-7">
           <TatViolationsWidget scope={effectiveScope} onActionComplete={() => loadDashboard({ silent: true })} />
@@ -253,10 +259,20 @@ export function DashboardOverviewClient() {
         </div>
       </div>
 
-      {/* Row 4: Recent Activity Stream */}
+      {/* ── Band 4: Lead Source Attribution + Daily Goal Tracker ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-5">
+          <LeadSourceCard leadSources={leadSources} loading={loading && !overview} />
+        </div>
+        <div className="lg:col-span-7">
+          <GoalTrackerCard leaderboard={overview?.leaderboard || []} loading={loading && !overview} />
+        </div>
+      </div>
+
+      {/* ── Band 5: Live Activity Stream (full width) ── */}
       <RecentActivityCard activities={overview?.recentActivities || []} loading={loading && !overview} />
 
-      {/* Add Lead Modal */}
+      {/* ── Add Lead Modal ── */}
       {addLeadOpen && (
         <LeadFormDialog
           open={addLeadOpen}
@@ -265,12 +281,20 @@ export function DashboardOverviewClient() {
             const created = await customersApi.create(leadToCustomerRequest(values));
             if (created?.id && values.next_followup) {
               try {
-                await followupsApi.create({ customerId: created.id, title: `Follow-up: ${values.lead_name}`, dueAt: values.next_followup, type: "CALL", priority: "NORMAL" });
+                await followupsApi.create({
+                  customerId: created.id,
+                  title: `Follow-up: ${values.lead_name}`,
+                  dueAt: values.next_followup,
+                  type: "CALL",
+                  priority: "NORMAL",
+                });
               } catch {}
             }
             setAddLeadOpen(false);
             toast.success(`${values.lead_name} added to pipeline`, {
-              action: created?.id ? { label: "Open Lead", onClick: () => router.push(`/leads/active/${encodeLeadId(created.id)}`) } : undefined,
+              action: created?.id
+                ? { label: "Open Lead", onClick: () => router.push(`/leads/active/${encodeLeadId(created.id)}`) }
+                : undefined,
             });
             window.dispatchEvent(new Event("smoothsales:lead-updated"));
             loadDashboard({ silent: true });

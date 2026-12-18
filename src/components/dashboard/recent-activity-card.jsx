@@ -3,7 +3,16 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { formatDistanceToNowStrict } from "date-fns";
-import { Activity, ArrowRight, Clock, MessageCircle, PhoneCall, Sparkles } from "lucide-react";
+import {
+  Activity,
+  ArrowRight,
+  Clock,
+  FileText,
+  MessageCircle,
+  PhoneCall,
+  Sparkles,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { encodeLeadId } from "@/lib/lead-id-codec";
 import { cn } from "@/lib/utils";
@@ -13,40 +22,54 @@ const CATEGORIES = [
   { id: "CALL", label: "Calls" },
   { id: "WHATSAPP", label: "WhatsApp" },
   { id: "PIPELINE", label: "Pipeline" },
+  { id: "NOTE", label: "Notes" },
 ];
 
 const CATEGORY_ICON = {
   CALL: { icon: PhoneCall, tone: "bg-success/10 text-success" },
   WHATSAPP: { icon: MessageCircle, tone: "bg-info/10 text-info" },
   PIPELINE: { icon: Sparkles, tone: "bg-primary/10 text-primary" },
+  NOTE: { icon: FileText, tone: "bg-muted text-muted-foreground" },
 };
+
+function matchesCategory(item, category) {
+  const cat = String(item.category || "").toUpperCase();
+  if (cat) return cat === category;
+  const t = String(item.type || "").toLowerCase();
+  if (category === "CALL") return t.includes("call") || t.includes("disposition");
+  if (category === "WHATSAPP") return t.includes("whatsapp");
+  if (category === "NOTE") return t.includes("note");
+  return !t.includes("call") && !t.includes("disposition") && !t.includes("whatsapp") && !t.includes("note");
+}
 
 export function RecentActivityCard({ activities = [], loading = false }) {
   const [category, setCategory] = useState("ALL");
 
   const visible = useMemo(() => {
     if (category === "ALL") return activities;
-    return activities.filter((item) => {
-      const cat = String(item.category || "").toUpperCase();
-      if (cat) return cat === category;
-      const t = String(item.type || "").toLowerCase();
-      if (category === "CALL") return t.includes("call") || t.includes("disposition");
-      if (category === "WHATSAPP") return t.includes("whatsapp");
-      return !t.includes("call") && !t.includes("disposition") && !t.includes("whatsapp");
-    });
+    return activities.filter((item) => matchesCategory(item, category));
   }, [activities, category]);
+
+  const totalCount = activities.length;
 
   return (
     <Card className="p-5 bg-card border border-border shadow-none rounded-xl flex flex-col justify-between h-full">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-border">
-          <div>
-            <h2 className="text-sm font-semibold text-foreground tracking-tight">
-              Live Workspace Activity Stream
-            </h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Calls, WhatsApp conversations, follow-ups, and stage transitions
-            </p>
+          <div className="flex items-center gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground tracking-tight">
+                Live Workspace Activity Stream
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Calls, WhatsApp conversations, follow-ups, and stage transitions
+              </p>
+            </div>
+            {totalCount > 0 && (
+              <Badge variant="secondary" className="text-[10px] h-5 px-1.5 tabular-nums shrink-0">
+                {totalCount}
+              </Badge>
+            )}
           </div>
 
           <div className="inline-flex items-center rounded-lg border border-border bg-background p-0.5 text-xs">
@@ -70,7 +93,7 @@ export function RecentActivityCard({ activities = [], loading = false }) {
 
         {loading && activities.length === 0 ? (
           <div className="space-y-2.5">
-            {Array.from({ length: 4 }).map((_, idx) => (
+            {Array.from({ length: 5 }).map((_, idx) => (
               <div key={idx} className="h-11 rounded-md bg-muted/40 animate-pulse" />
             ))}
           </div>
@@ -88,8 +111,9 @@ export function RecentActivityCard({ activities = [], loading = false }) {
           </div>
         ) : (
           <div className="divide-y divide-border/70 text-xs">
-            {visible.slice(0, 6).map((event) => {
-              const catMeta = CATEGORY_ICON[event.category] || CATEGORY_ICON.PIPELINE;
+            {visible.slice(0, 8).map((event) => {
+              const catKey = String(event.category || "PIPELINE").toUpperCase();
+              const catMeta = CATEGORY_ICON[catKey] || CATEGORY_ICON.PIPELINE;
               const Icon = catMeta.icon;
               const leadHref = event.customerId
                 ? `/leads/active/${encodeLeadId(event.customerId)}`
@@ -151,14 +175,17 @@ export function RecentActivityCard({ activities = [], loading = false }) {
       </div>
 
       <div className="pt-3 mt-3 border-t border-border flex items-center justify-between text-xs">
-        <Link href="/leads/worked" className="text-muted-foreground hover:text-foreground transition-colors">
+        <Link
+          href="/leads/worked"
+          className="text-muted-foreground hover:text-foreground transition-colors"
+        >
           Call &amp; Disposition History
         </Link>
         <Link
-          href="/activities"
+          href="/activity-log"
           className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
         >
-          View All Activities
+          View Full Activity Log
           <ArrowRight className="h-3 w-3" />
         </Link>
       </div>
