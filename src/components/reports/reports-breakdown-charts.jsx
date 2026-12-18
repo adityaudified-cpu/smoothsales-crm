@@ -18,8 +18,8 @@ import { CHART_PALETTE, STAGE_COLORS, fmtCurrency, fmtN } from "./reports-format
 
 export function ReportPanel({ title, subtitle, icon: Icon, action, children, className }) {
   return (
-    <section className={cn("rounded-xl border border-border bg-card flex flex-col min-w-0", className)}>
-      <header className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3">
+    <section className={cn("rounded-xl border border-border bg-card flex flex-col min-w-0 shadow-sm", className)}>
+      <header className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-5 py-3.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             {Icon && <Icon className="h-4 w-4 text-primary shrink-0" />}
@@ -29,7 +29,7 @@ export function ReportPanel({ title, subtitle, icon: Icon, action, children, cla
         </div>
         {action && <div className="flex items-center gap-2 shrink-0">{action}</div>}
       </header>
-      <div className="p-4 flex-1 min-w-0">{children}</div>
+      <div className="p-5 flex-1 min-w-0">{children}</div>
     </section>
   );
 }
@@ -192,7 +192,7 @@ export function ReportsBreakdownCharts({
           {statusData.length === 0 ? (
             <p className="py-14 text-center text-xs text-muted-foreground">No records match the current filters.</p>
           ) : (
-            <div className="h-[270px] w-full min-w-0">
+            <div className="h-[320px] w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={statusData} margin={{ top: 24, right: 12, left: -12, bottom: 20 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
@@ -220,8 +220,8 @@ export function ReportsBreakdownCharts({
                   <Bar
                     dataKey="count"
                     name="Count"
-                    maxBarSize={42}
-                    radius={[5, 5, 0, 0]}
+                    maxBarSize={48}
+                    radius={[6, 6, 0, 0]}
                     isAnimationActive={false}
                     className={statusView === "stage" && onToggleStage ? "cursor-pointer" : undefined}
                     onClick={(entry) => {

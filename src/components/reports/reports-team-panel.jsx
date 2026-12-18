@@ -22,9 +22,28 @@ import { cn } from "@/lib/utils";
 import { ReportPanel } from "./reports-breakdown-charts";
 import { downloadRowsAsCsv, fmtCurrency, fmtDur, fmtN } from "./reports-formatters";
 
-const USER_COLS = [
-  { key: "name", label: "User", align: "left" },
-  { key: "role", label: "Role", align: "left" },
+const AVATAR_COLORS = [
+  "bg-blue-500/20 text-blue-700 dark:text-blue-300",
+  "bg-violet-500/20 text-violet-700 dark:text-violet-300",
+  "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300",
+  "bg-amber-500/20 text-amber-700 dark:text-amber-300",
+  "bg-rose-500/20 text-rose-700 dark:text-rose-300",
+  "bg-cyan-500/20 text-cyan-700 dark:text-cyan-300",
+  "bg-orange-500/20 text-orange-700 dark:text-orange-300",
+  "bg-pink-500/20 text-pink-700 dark:text-pink-300",
+];
+
+function avatarColor(name) {
+  if (!name) return AVATAR_COLORS[0];
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+}
+
+// Columns used for CSV export only (excludes _winBar visual column)
+const CSV_COLS = [
+  { key: "name", label: "User" },
+  { key: "role", label: "Role" },
   { key: "totalLeads", label: "Total" },
   { key: "newCount", label: "New" },
   { key: "openCount", label: "Open" },
@@ -50,6 +69,7 @@ export function ReportsTeamPanel({
   const [sort, setSort] = useState({ key: "totalLeads", dir: "desc" });
 
   const toggleSort = (key) => {
+    if (key === "_winBar") return;
     setSort((prev) =>
       prev.key === key
         ? { key, dir: prev.dir === "asc" ? "desc" : "asc" }
@@ -133,9 +153,9 @@ export function ReportsTeamPanel({
   const exportUsersCsv = () => {
     downloadRowsAsCsv(
       "report_by_user",
-      USER_COLS.map((c) => c.label),
+      CSV_COLS.map((c) => c.label),
       rows.map((r) =>
-        USER_COLS.map((c) => {
+        CSV_COLS.map((c) => {
           if (c.fmt === "dur") return fmtDur(r[c.key]);
           if (c.fmt === "currency") return r[c.key] || 0;
           return c.suffix ? `${r[c.key] ?? 0}${c.suffix}` : r[c.key] ?? "";
@@ -143,6 +163,25 @@ export function ReportsTeamPanel({
       )
     );
   };
+
+  // Table display columns (includes _winBar visual)
+  const TABLE_COLS = [
+    { key: "name", label: "User", align: "left" },
+    { key: "role", label: "Role", align: "left" },
+    { key: "totalLeads", label: "Total" },
+    { key: "newCount", label: "New" },
+    { key: "openCount", label: "Open" },
+    { key: "wonCount", label: "Won" },
+    { key: "lostCount", label: "Lost" },
+    { key: "winRatePct", label: "Win %" },
+    { key: "_winBar", label: "", align: "left", noSort: true },
+    { key: "callsHandled", label: "Calls" },
+    { key: "callsConnected", label: "Connected" },
+    { key: "connectRatePct", label: "Conn %" },
+    { key: "talkTimeSeconds", label: "Talk Time" },
+    { key: "avgCallSeconds", label: "Avg Call" },
+    { key: "dealValue", label: "Pipeline" },
+  ];
 
   return (
     <div className="space-y-4">
@@ -182,10 +221,10 @@ export function ReportsTeamPanel({
           </p>
         ) : (
           <div className="-mx-4 -mb-4 overflow-x-auto">
-            <table className="w-full min-w-[980px] border-collapse text-xs">
+            <table className="w-full min-w-[1020px] border-collapse text-xs">
               <thead className="border-b border-border bg-muted/50 text-[11px] uppercase tracking-wider text-muted-foreground">
                 <tr>
-                  {USER_COLS.map((col) => {
+                  {TABLE_COLS.map((col) => {
                     const active = sort.key === col.key;
                     return (
                       <th
@@ -196,22 +235,24 @@ export function ReportsTeamPanel({
                           col.align === "left" ? "text-left" : "text-right"
                         )}
                       >
-                        <button
-                          type="button"
-                          onClick={() => toggleSort(col.key)}
-                          className={cn(
-                            "inline-flex items-center gap-1 rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                            active && "text-foreground"
-                          )}
-                        >
-                          {col.label}
-                          {active &&
-                            (sort.dir === "asc" ? (
-                              <ArrowUp className="h-3 w-3" />
-                            ) : (
-                              <ArrowDown className="h-3 w-3" />
-                            ))}
-                        </button>
+                        {col.noSort ? null : (
+                          <button
+                            type="button"
+                            onClick={() => toggleSort(col.key)}
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                              active && "text-foreground"
+                            )}
+                          >
+                            {col.label}
+                            {active &&
+                              (sort.dir === "asc" ? (
+                                <ArrowUp className="h-3 w-3" />
+                              ) : (
+                                <ArrowDown className="h-3 w-3" />
+                              ))}
+                          </button>
+                        )}
                       </th>
                     );
                   })}
@@ -237,9 +278,7 @@ export function ReportsTeamPanel({
                             <AvatarFallback
                               className={cn(
                                 "text-[10px] font-semibold",
-                                row.unassigned
-                                  ? "bg-muted text-muted-foreground"
-                                  : "bg-accent text-accent-foreground"
+                                row.unassigned ? "bg-muted text-muted-foreground" : avatarColor(row.name)
                               )}
                             >
                               {row.initials || "U"}
@@ -276,6 +315,14 @@ export function ReportsTeamPanel({
                       <td className="px-3 py-2 text-right font-mono tabular-nums text-foreground">
                         {row.winRatePct}%
                       </td>
+                      <td className="px-3 py-2 w-20">
+                        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                            style={{ width: `${Math.min(100, row.winRatePct || 0)}%` }}
+                          />
+                        </div>
+                      </td>
                       <td className="px-3 py-2 text-right font-mono tabular-nums text-foreground">
                         {fmtN(row.callsHandled)}
                       </td>
@@ -308,6 +355,7 @@ export function ReportsTeamPanel({
                   <td className="px-3 py-2.5 text-right font-mono tabular-nums text-success">{fmtN(totals.wonCount)}</td>
                   <td className="px-3 py-2.5 text-right font-mono tabular-nums text-destructive">{fmtN(totals.lostCount)}</td>
                   <td className="px-3 py-2.5 text-right font-mono tabular-nums">{totalWinPct}%</td>
+                  <td className="px-3 py-2.5" />{/* _winBar visual column */}
                   <td className="px-3 py-2.5 text-right font-mono tabular-nums">{fmtN(totals.callsHandled)}</td>
                   <td className="px-3 py-2.5 text-right font-mono tabular-nums">{fmtN(totals.callsConnected)}</td>
                   <td className="px-3 py-2.5 text-right font-mono tabular-nums">{totalConnPct}%</td>
@@ -321,7 +369,7 @@ export function ReportsTeamPanel({
         )}
       </ReportPanel>
 
-      {/* Peer Card 2: Follow-ups by Caller — Live (Separated peer card, never nested) */}
+      {/* Peer Card 2: Follow-ups by Caller — Live */}
       <ReportPanel
         icon={CalendarClock}
         title="Follow-ups by Caller — Live"

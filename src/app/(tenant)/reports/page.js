@@ -252,27 +252,32 @@ export default function ReportsPage() {
   const currency = meta?.currency || "INR";
 
   return (
-    <div className="space-y-5 pb-16">
+    <div className="space-y-5 pb-20">
       <PageHeader
         title="Reports & Analytics"
         subtitle={
           meta
-            ? `${meta.workspaceName} · ${meta.fromDate} to ${meta.toDate} (${meta.timezone})`
-            : "Multi-facet pipeline, calling, team scorecard, and custom-field analytics"
+            ? `${meta.workspaceName} · ${meta.fromDate} → ${meta.toDate} · ${meta.timezone}`
+            : "Pipeline · Calling · Team scorecard · Custom-field analytics"
         }
         className="mb-1"
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => loadAnalytics(filters, { silent: true })}
-            disabled={loading || refreshing}
-            className="h-8 gap-1.5 text-xs"
-          >
-            <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            {refreshing && (
+              <span className="text-[11px] text-muted-foreground animate-pulse">Refreshing…</span>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => loadAnalytics(filters, { silent: true })}
+              disabled={loading || refreshing}
+              className="h-8 gap-1.5 text-xs"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
+              Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -306,69 +311,86 @@ export default function ReportsPage() {
           </Button>
         </div>
       ) : loading && !data ? (
-        <div className="space-y-4" aria-busy="true">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-[104px] rounded-xl" />
-            ))}
+        <div className="space-y-5" aria-busy="true" aria-label="Loading report data">
+          {/* KPI rows skeleton */}
+          <div className="space-y-3">
+            <Skeleton className="h-4 w-40 rounded" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} className="h-[108px] rounded-xl" />
+              ))}
+            </div>
+            <Skeleton className="h-4 w-44 rounded mt-1" />
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <Skeleton key={i} className="h-[100px] rounded-xl" />
+              ))}
+            </div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-[96px] rounded-xl" />
-            ))}
-          </div>
+          {/* Charts skeleton */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Skeleton className="h-[320px] rounded-xl" />
-            <Skeleton className="h-[320px] rounded-xl" />
+            <Skeleton className="h-[380px] rounded-xl" />
+            <Skeleton className="h-[380px] rounded-xl" />
+          </div>
+          {/* Funnel skeleton */}
+          <Skeleton className="h-[300px] rounded-xl" />
+          {/* By date skeleton */}
+          <Skeleton className="h-[420px] rounded-xl" />
+          {/* Team skeleton */}
+          <div className="grid grid-cols-1 gap-4">
+            <Skeleton className="h-[280px] rounded-xl" />
+            <Skeleton className="h-[220px] rounded-xl" />
           </div>
         </div>
       ) : (
-        <Tabs value={tab} onValueChange={setTab} className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <TabsList className="h-auto flex-wrap justify-start">
-              <TabsTrigger value="executive" className="gap-1.5 text-xs">
-                <LayoutGrid className="h-3.5 w-3.5" />
-                Executive Report
-              </TabsTrigger>
-              <TabsTrigger value="calls" className="gap-1.5 text-xs">
-                <PhoneCall className="h-3.5 w-3.5" />
-                Calls &amp; Dispositions
-              </TabsTrigger>
-              <TabsTrigger value="whatsapp" className="gap-1.5 text-xs">
-                <MessageSquare className="h-3.5 w-3.5" />
-                WhatsApp
-              </TabsTrigger>
-              <TabsTrigger value="team" className="gap-1.5 text-xs">
-                <Users className="h-3.5 w-3.5" />
-                Team &amp; Live Queue
-              </TabsTrigger>
-              <TabsTrigger value="exports" className="gap-1.5 text-xs">
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-                Export History
-              </TabsTrigger>
-            </TabsList>
+        <Tabs value={tab} onValueChange={setTab} className="space-y-5">
+          <div className="sticky top-0 z-20 -mx-1 px-1 pt-1 pb-2 bg-background/95 backdrop-blur-sm border-b border-border/60">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <TabsList className="h-auto flex-wrap justify-start bg-muted/60">
+                <TabsTrigger value="executive" className="gap-1.5 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm">
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  Executive
+                </TabsTrigger>
+                <TabsTrigger value="calls" className="gap-1.5 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm">
+                  <PhoneCall className="h-3.5 w-3.5" />
+                  Calls
+                </TabsTrigger>
+                <TabsTrigger value="whatsapp" className="gap-1.5 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm">
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  WhatsApp
+                </TabsTrigger>
+                <TabsTrigger value="team" className="gap-1.5 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm">
+                  <Users className="h-3.5 w-3.5" />
+                  Team &amp; Live
+                </TabsTrigger>
+                <TabsTrigger value="exports" className="gap-1.5 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm">
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  Exports
+                </TabsTrigger>
+              </TabsList>
 
-            {tab === "executive" && (
-              <nav aria-label="Jump to report section" className="hidden xl:flex items-center gap-1">
-                {ANCHOR_SECTIONS.map((s) => (
-                  <a
-                    key={s.id}
-                    href={`#${s.id}`}
-                    className="rounded-md px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                  >
-                    {s.label}
-                  </a>
-                ))}
-              </nav>
-            )}
+              {tab === "executive" && (
+                <nav aria-label="Jump to report section" className="hidden xl:flex items-center gap-0.5">
+                  {ANCHOR_SECTIONS.map((s) => (
+                    <a
+                      key={s.id}
+                      href={`#${s.id}`}
+                      className="rounded-md px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                    >
+                      {s.label}
+                    </a>
+                  ))}
+                </nav>
+              )}
+            </div>
           </div>
 
-          <TabsContent value="executive" className="space-y-5 mt-0">
-            <div id="rep-kpis">
+          <TabsContent value="executive" className="space-y-6 mt-0">
+            <div id="rep-kpis" className="scroll-mt-16">
               <ReportsKpiStrip kpis={data?.kpis} currency={currency} />
             </div>
 
-            <div id="rep-breakdowns">
+            <div id="rep-breakdowns" className="scroll-mt-16">
               <ReportsBreakdownCharts
                 byStage={data?.byStage}
                 byStatus={data?.byStatus}
@@ -386,11 +408,11 @@ export default function ReportsPage() {
               />
             </div>
 
-            <div id="rep-funnel">
+            <div id="rep-funnel" className="scroll-mt-16">
               <ReportsFunnelPanel funnel={data?.funnel} />
             </div>
 
-            <div id="rep-by-date">
+            <div id="rep-by-date" className="scroll-mt-16">
               <ReportsByDatePanel
                 byDate={data?.byDate}
                 granularity={data?.meta?.granularity || "day"}
@@ -399,7 +421,7 @@ export default function ReportsPage() {
               />
             </div>
 
-            <div id="rep-team">
+            <div id="rep-team" className="scroll-mt-16">
               <ReportsTeamPanel
                 byUser={data?.byUser}
                 liveFollowups={data?.liveFollowups}
@@ -409,7 +431,7 @@ export default function ReportsPage() {
               />
             </div>
 
-            <div id="rep-matrix">
+            <div id="rep-matrix" className="scroll-mt-16">
               <ReportsCustomMatrixPanel
                 customFieldBreakdown={data?.customFieldBreakdown}
                 customFieldMatrix={data?.customFieldMatrix}

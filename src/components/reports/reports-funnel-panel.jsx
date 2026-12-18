@@ -41,41 +41,56 @@ export function ReportsFunnelPanel({ funnel = {} }) {
         </p>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Active Progression Stages */}
-          <ol className="lg:col-span-8 space-y-2.5">
+          {/* Active Progression Stages — tapering funnel bars */}
+          <ol className="lg:col-span-8 space-y-1.5">
             {steps.map((step, idx) => {
-              const barWidth = step.count > 0 ? Math.max(6, step.pctOfTop) : 0;
+              const barWidth = step.count > 0 ? Math.max(8, step.pctOfTop) : 0;
+              // Taper: each bar is slightly narrower than the previous
+              const maxWidth = 100 - idx * 2;
+              const clampedWidth = Math.min(barWidth, maxWidth);
               const color = FUNNEL_PALETTE[Math.min(idx, FUNNEL_PALETTE.length - 1)];
+              const nextStep = steps[idx + 1];
               return (
-                <li key={step.key} className="space-y-1">
-                  <div className="flex items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="h-2 w-2 rounded-full shrink-0"
-                        style={{ backgroundColor: color }}
-                      />
-                      <span className="font-medium text-foreground truncate">{step.label}</span>
-                    </div>
-                    <div className="flex items-center gap-3 font-mono tabular-nums shrink-0">
-                      {idx > 0 && step.dropOffPct > 0 && (
-                        <span className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground">
-                          <TrendingDown className="h-3 w-3 text-destructive/80" />
-                          -{step.dropOffPct}% step drop
+                <React.Fragment key={step.key}>
+                  <li className="space-y-1">
+                    <div className="flex items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="h-2 w-2 rounded-full shrink-0"
+                          style={{ backgroundColor: color }}
+                        />
+                        <span className="font-medium text-foreground truncate">{step.label}</span>
+                      </div>
+                      <div className="flex items-center gap-3 font-mono tabular-nums shrink-0">
+                        {idx > 0 && step.dropOffPct > 0 && (
+                          <span className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground">
+                            <TrendingDown className="h-3 w-3 text-destructive/80" />
+                            -{step.dropOffPct}% step drop
+                          </span>
+                        )}
+                        <span className="font-semibold text-foreground">{fmtN(step.count)}</span>
+                        <span className="text-[11px] text-muted-foreground w-11 text-right">
+                          {step.pctOfTop}%
                         </span>
-                      )}
-                      <span className="font-semibold text-foreground">{fmtN(step.count)}</span>
-                      <span className="text-[11px] text-muted-foreground w-11 text-right">
-                        {step.pctOfTop}%
+                      </div>
+                    </div>
+                    <div className="h-3.5 w-full rounded-full bg-muted overflow-hidden flex items-center">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{ width: `${clampedWidth}%`, backgroundColor: color, opacity: 0.88 }}
+                      />
+                    </div>
+                  </li>
+                  {/* Conversion badge between steps */}
+                  {nextStep && step.count > 0 && (
+                    <div className="flex items-center gap-2 pl-4">
+                      <div className="h-3 w-px bg-border ml-0.5" />
+                      <span className="text-[10px] font-semibold text-muted-foreground tabular-nums">
+                        {Math.round((nextStep.count / step.count) * 100)}% converted
                       </span>
                     </div>
-                  </div>
-                  <div className="h-3 w-full rounded-full bg-muted overflow-hidden flex items-center">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{ width: `${barWidth}%`, backgroundColor: color }}
-                    />
-                  </div>
-                </li>
+                  )}
+                </React.Fragment>
               );
             })}
           </ol>

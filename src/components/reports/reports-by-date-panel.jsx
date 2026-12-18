@@ -168,7 +168,7 @@ export function ReportsByDatePanel({
           </div>
 
           {/* Time-Series Chart */}
-          <div className="h-[240px] w-full min-w-0">
+          <div className="h-[280px] w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={byDate} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
                 <defs>
