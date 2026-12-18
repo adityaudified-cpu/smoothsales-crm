@@ -3,9 +3,7 @@
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import {
-  Users,
   Search,
-  Filter,
   UserCheck,
   UserX,
   Phone,
@@ -13,11 +11,7 @@ import {
   Star,
   ExternalLink,
   ChevronDown,
-  ArrowUpDown,
   Download,
-  CheckCircle2,
-  Clock,
-  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -57,6 +51,7 @@ export function AllAssignmentsTable({
     if (telemetryFilter === "assigned") setActiveTab("assigned");
     else if (telemetryFilter === "unassigned") setActiveTab("unassigned");
     else setActiveTab("all");
+    setSelectedIds([]);
   }, [telemetryFilter]);
   const [searchQuery, setSearchQuery] = useState("");
   const [sourceFilter, setSourceFilter] = useState("all");
@@ -208,7 +203,7 @@ export function AllAssignmentsTable({
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
-            High Intent ≥4★ ({highPriorityCount})
+          High Priority ≥4★ ({highPriorityCount})
           </button>
         </div>
 
@@ -365,14 +360,14 @@ export function AllAssignmentsTable({
                   aria-label="Select all rows"
                 />
               </th>
-              <th className="px-3 py-2.5">Lead Name &amp; Contact</th>
-              <th className="px-3 py-2.5">Assigned Telecaller</th>
-              <th className="px-3 py-2.5">Pipeline Stage</th>
-              <th className="px-3 py-2.5 text-center">Priority</th>
-              <th className="px-3 py-2.5">Inbound Source</th>
-              <th className="px-3 py-2.5">Location</th>
-              <th className="px-3 py-2.5">Follow-up SLA</th>
-              <th className="px-4 py-2.5 text-right">Outreach</th>
+              <th className="px-3 py-2.5">Lead Name & Phone</th>
+              <th className="px-3 py-2.5">Assigned To</th>
+              <th className="px-3 py-2.5">Stage</th>
+              <th className="px-3 py-2.5 text-center">Priority ★</th>
+              <th className="px-3 py-2.5">Lead Source</th>
+              <th className="px-3 py-2.5">City</th>
+              <th className="px-3 py-2.5">Next Follow-up</th>
+              <th className="px-4 py-2.5 text-right">Quick Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
@@ -541,13 +536,15 @@ export function AllAssignmentsTable({
                   {/* SLA / Last Worked */}
                   <td className="px-3 py-2.5 text-[10px] text-muted-foreground whitespace-nowrap">
                     {lead.next_followup ? (() => {
-                      const isOverdue = new Date(lead.next_followup) < new Date();
+                      const d = new Date(lead.next_followup);
+                      const isOverdue = d < new Date();
+                      const formatted = isNaN(d.getTime()) ? lead.next_followup : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
                       return (
                         <span className={cn(
                           "font-medium",
                           isOverdue ? "text-rose-600 dark:text-rose-400 font-bold" : "text-foreground"
                         )}>
-                          {isOverdue ? "⚠ Overdue" : lead.next_followup}
+                          {isOverdue ? `⚠ Overdue · ${formatted}` : formatted}
                         </span>
                       );
                     })() : (
@@ -594,8 +591,9 @@ export function AllAssignmentsTable({
 
             {filteredLeads.length === 0 && (
               <tr>
-                <td colSpan={9} className="p-8 text-center text-xs text-muted-foreground">
-                  No leads found matching your search or filter criteria.
+                <td colSpan={9} className="p-10 text-center">
+                  <p className="text-xs font-semibold text-foreground">No leads found</p>
+                  <p className="text-[11px] text-muted-foreground mt-1">Try adjusting your search, tab, or filter criteria.</p>
                 </td>
               </tr>
             )}
@@ -606,10 +604,10 @@ export function AllAssignmentsTable({
       {/* Footer Info */}
       <div className="flex items-center justify-between border-t border-border bg-muted/10 px-4 py-2 text-[11px] text-muted-foreground">
         <span>
-          Showing {filteredLeads.length} of {leads.length} total lead records
+          Showing {filteredLeads.length} of {leads.length} leads
         </span>
         <span>
-          1-click owner changes update local state and telecaller quota counters in real time.
+          Click on the telecaller name to reassign a lead instantly.
         </span>
       </div>
     </div>

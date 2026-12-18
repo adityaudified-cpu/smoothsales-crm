@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import {
   Sheet,
   SheetContent,
@@ -8,7 +8,7 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet";
-import { History, Zap, CheckCircle2, Clock, ShieldCheck, Filter, Download } from "lucide-react";
+import { History, Clock, Download } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -17,30 +17,20 @@ export function DistributionAuditDrawer({
   onOpenChange = () => {},
   auditLogs = [],
 }) {
-  const [filterSource, setFilterSource] = useState("all");
-
-  const sources = Array.from(new Set(auditLogs.map((l) => l.triggerSource).filter(Boolean)));
-
-  const filteredLogs = auditLogs.filter((log) => {
-    if (filterSource !== "all" && log.triggerSource !== filterSource) return false;
-    return true;
-  });
-
   const handleExportLogs = () => {
-    const headers = ["Timestamp", "Lead Name", "Matched Rule", "Assigned To", "Decision Latency (ms)", "Trigger Source"];
-    const rows = filteredLogs.map((l) => [
+    const headers = ["Time", "Action", "Type"];
+    const rows = auditLogs.map((l) => [
       `"${l.timestamp || ""}"`,
-      `"${l.leadName || ""}"`,
       `"${l.matchedRuleName || ""}"`,
-      `"${l.assignedTo || ""}"`,
-      `"${l.decisionTimeMs || 800}"`,
-      `"${l.triggerSource || ""}"`,
+      `"${l.isAuto ? "Auto-assigned" : "Manual"}"`,
     ]);
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `smoothsales_distribution_audit_${Date.now()}.csv`);
+    link.setAttribute("download", `lead_assignment_log_${Date.now()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -57,10 +47,10 @@ export function DistributionAuditDrawer({
               </div>
               <div>
                 <SheetTitle className="text-sm font-bold text-foreground">
-                  Distribution Audit Ledger
+                  Activity Log
                 </SheetTitle>
                 <SheetDescription className="text-[11px] text-muted-foreground">
-                  Live record of automated round-robin &amp; rule allocations.
+                  Every lead assignment action — automatic and manual.
                 </SheetDescription>
               </div>
             </div>
@@ -69,89 +59,54 @@ export function DistributionAuditDrawer({
               size="sm"
               variant="outline"
               onClick={handleExportLogs}
+              disabled={auditLogs.length === 0}
               className="h-7 text-[10px] gap-1"
             >
               <Download className="h-3 w-3" />
               <span>Export</span>
             </Button>
           </div>
-
-          <div className="mt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setFilterSource("all")}
-              className={cn(
-                "px-2.5 py-0.5 rounded-full text-[10px] font-medium border transition-colors",
-                filterSource === "all"
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-border hover:bg-muted"
-              )}
-            >
-              All Events ({auditLogs.length})
-            </button>
-            {sources.map((src) => (
-              <button
-                key={src}
-                type="button"
-                onClick={() => setFilterSource(src)}
-                className={cn(
-                  "px-2.5 py-0.5 rounded-full text-[10px] font-medium border transition-colors whitespace-nowrap",
-                  filterSource === src
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-background text-muted-foreground border-border hover:bg-muted"
-                )}
-              >
-                {src}
-              </button>
-            ))}
-          </div>
         </SheetHeader>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {filteredLogs.map((log) => (
-            <div
-              key={log.id}
-              className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-3 shadow-2xs hover:border-border/80 transition-colors"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h4 className="text-xs font-bold text-foreground">
-                    {log.leadName}
-                  </h4>
-                  <p className="text-[11px] text-muted-foreground">
-                    Matched Rule: <span className="font-medium text-foreground">{log.matchedRuleName}</span>
+          {auditLogs.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <History className="h-8 w-8 text-muted-foreground/30 mb-3" />
+              <p className="text-xs font-semibold text-foreground">No activity yet</p>
+              <p className="text-[11px] text-muted-foreground mt-1 max-w-xs">
+                Actions like assigning or reassigning leads will appear here.
+              </p>
+            </div>
+          ) : (
+            auditLogs.map((log) => (
+              <div
+                key={log.id}
+                className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-3 hover:border-border/80 transition-colors"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs font-semibold text-foreground leading-snug">
+                    {log.matchedRuleName}
                   </p>
-                </div>
-                <span className="text-[10px] text-muted-foreground whitespace-nowrap flex items-center gap-1">
-                  <Clock className="h-3 w-3" />
-                  {log.timestamp}
-                </span>
-              </div>
-
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2 text-[11px]">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-muted-foreground">Assigned to:</span>
-                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                    {log.assignedTo}
+                  <span className="text-[10px] text-muted-foreground whitespace-nowrap flex items-center gap-1 shrink-0">
+                    <Clock className="h-3 w-3" />
+                    {log.timestamp}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
-                    {log.decisionTimeMs > 0 ? `⚡ ${(log.decisionTimeMs / 1000).toFixed(2)}s SLA` : "📝 Manual"}
-                  </span>
-                  <span className="rounded-full bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 px-2 py-0.2 text-[10px] font-medium text-blue-700 dark:text-blue-300">
-                    {log.triggerSource || "Round Robin"}
+                <div className="flex items-center pt-1.5 border-t border-border/50">
+                  <span
+                    className={cn(
+                      "ml-auto rounded-full px-2 py-0.5 text-[10px] font-medium border",
+                      log.isAuto
+                        ? "bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300"
+                        : "bg-muted border-border text-muted-foreground"
+                    )}
+                  >
+                    {log.isAuto ? "⚡ Auto-assigned" : "✏️ Manual"}
                   </span>
                 </div>
               </div>
-            </div>
-          ))}
-
-          {filteredLogs.length === 0 && (
-            <div className="p-8 text-center text-xs text-muted-foreground">
-              No audit log entries found for this filter.
-            </div>
+            ))
           )}
         </div>
       </SheetContent>

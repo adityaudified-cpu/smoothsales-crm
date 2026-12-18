@@ -35,9 +35,8 @@ export function RepWorkloadTable({
   onFilterByRep = () => {},
   selectedRepFilter = null,
 }) {
-  const now = new Date();
-
   const repStats = reps.map((rep) => {
+    const now = new Date();
     const assignedLeads = leads.filter(
       (l) => l.lead_owner?.name?.toLowerCase() === rep.name.toLowerCase()
     );
@@ -64,9 +63,9 @@ export function RepWorkloadTable({
             <Users className="h-3.5 w-3.5" />
           </div>
           <div>
-            <h2 className="text-xs font-bold text-foreground">Telecaller Squad & Workload</h2>
+            <h2 className="text-xs font-bold text-foreground">Telecaller Team & Workload</h2>
             <p className="text-[11px] text-muted-foreground">
-              Live status, quota ceilings, and capacity utilization.
+              See who is available, how many leads each person has, and change their status.
             </p>
           </div>
         </div>
@@ -89,13 +88,13 @@ export function RepWorkloadTable({
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground">
-              <th className="px-4 py-2.5">Representative</th>
+              <th className="px-4 py-2.5">Telecaller</th>
               <th className="px-3 py-2.5">Role & Team</th>
               <th className="px-3 py-2.5">Status</th>
-              <th className="px-3 py-2.5 text-center">Auto-Route</th>
-              <th className="px-4 py-2.5 min-w-[180px]">Quota</th>
-              <th className="px-3 py-2.5 text-center">Overdue</th>
-              <th className="px-3 py-2.5 text-center">High Intent</th>
+              <th className="px-3 py-2.5 text-center">Include in Auto-Assign</th>
+              <th className="px-4 py-2.5 min-w-[180px]">Leads (Current / Max)</th>
+              <th className="px-3 py-2.5 text-center">Overdue Follow-ups</th>
+              <th className="px-3 py-2.5 text-center">Hot Leads</th>
               <th className="px-4 py-2.5 text-right">Actions</th>
             </tr>
           </thead>
@@ -184,13 +183,16 @@ export function RepWorkloadTable({
 
                   {/* Auto-route toggle */}
                   <td className="px-3 py-3 text-center">
-                    <div className="flex justify-center">
+                    <div className="flex flex-col items-center gap-1">
                       <Switch
                         checked={rep.autoLeadDistribution}
                         onCheckedChange={(checked) => onUpdateRep(rep.id, { autoLeadDistribution: checked })}
                         aria-label={`Toggle auto-distribution for ${rep.name}`}
                         suppressHydrationWarning
                       />
+                      <span className="text-[9px] text-muted-foreground">
+                        {rep.autoLeadDistribution ? "Yes" : "No"}
+                      </span>
                     </div>
                   </td>
 
@@ -199,8 +201,8 @@ export function RepWorkloadTable({
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="font-medium text-foreground tabular-nums">
-                          {rep.activeCount}
-                          <span className="text-muted-foreground font-normal"> / {rep.maxLeads}</span>
+                          {rep.activeCount} leads
+                          <span className="text-muted-foreground font-normal"> / {rep.maxLeads} max</span>
                         </span>
                         <span className={cn(
                           "text-[10px] font-bold tabular-nums",
@@ -208,7 +210,7 @@ export function RepWorkloadTable({
                             : isNearCap ? "text-amber-600 dark:text-amber-400"
                             : "text-emerald-600 dark:text-emerald-400"
                         )}>
-                          {rep.utilization}%
+                          {isAtCap ? "Full" : `${rep.utilization}%`}
                         </span>
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -228,12 +230,12 @@ export function RepWorkloadTable({
                     {rep.overdueCount > 0 ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
                         <AlertCircle className="h-3 w-3" />
-                        {rep.overdueCount}
+                        {rep.overdueCount} overdue
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
                         <CheckCircle2 className="h-3 w-3 text-emerald-500" />
-                        0
+                        None
                       </span>
                     )}
                   </td>
@@ -243,7 +245,7 @@ export function RepWorkloadTable({
                     {rep.highPriorityCount > 0 ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
                         <Flame className="h-3 w-3 text-amber-500 fill-amber-500" />
-                        {rep.highPriorityCount}
+                        {rep.highPriorityCount} hot
                       </span>
                     ) : (
                       <span className="text-[11px] text-muted-foreground">—</span>
@@ -260,7 +262,7 @@ export function RepWorkloadTable({
                         className="h-7 px-2.5 text-[10px] gap-1"
                       >
                         <Filter className="h-3 w-3" />
-                        {isFiltered ? "Showing" : "Filter"}
+                        {isFiltered ? "Showing" : "View Leads"}
                       </Button>
                       <Button
                         size="sm"
@@ -268,6 +270,7 @@ export function RepWorkloadTable({
                         onClick={() => onOpenReassignFromRep(rep)}
                         disabled={rep.activeCount === 0}
                         className="h-7 px-2.5 text-[10px] gap-1 text-muted-foreground hover:text-foreground"
+                        title={rep.activeCount === 0 ? "No leads to reassign" : "Move all leads to another telecaller"}
                       >
                         <ArrowRightLeft className="h-3 w-3" />
                         Reassign
@@ -285,14 +288,14 @@ export function RepWorkloadTable({
       {/* Footer summary */}
       <div className="flex items-center justify-between border-t border-border bg-muted/10 px-4 py-2 text-[11px] text-muted-foreground">
         <span>
-          {availableCount} of {repStats.length} reps available
+          {availableCount} of {repStats.length} telecallers available
           {repStats.filter((r) => r.autoLeadDistribution).length > 0 && (
             <span className="ml-2 text-emerald-600 dark:text-emerald-400 font-medium">
-              · {repStats.filter((r) => r.autoLeadDistribution).length} in auto-rotation
+              · {repStats.filter((r) => r.autoLeadDistribution).length} included in auto-assign
             </span>
           )}
         </span>
-        <span>Toggle Auto-Route to include/exclude reps from round-robin.</span>
+        <span>Use the toggle to include or exclude a telecaller from automatic lead assignment.</span>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { GitBranch, History, Share2, SortAsc, Plus, Zap, LayoutGrid, Users, ListChecks, Settings2 } from "lucide-react";
+import { History, Zap, LayoutGrid, ListChecks, Settings2, Users2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLeads } from "@/lib/hooks/use-leads";
 import { usePersistedState } from "@/lib/hooks/use-persisted-state";
@@ -23,6 +23,7 @@ import { RulesEnginePanel } from "@/components/distribution/rules-engine-panel";
 import { cn } from "@/lib/utils";
 
 const LOG_STORAGE_KEY = "smoothsales_distribution_log_v1";
+const RULES_STORAGE_KEY = "smoothsales_distribution_rules_v1";
 
 const initialsOf = (name) =>
   name.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
@@ -44,9 +45,9 @@ const AVAILABILITY_TO_STATUS = {
 
 const TABS = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
-  { id: "triage", label: "Triage Queue", icon: Zap },
+  { id: "triage", label: "Unassigned Leads", icon: Zap },
   { id: "assignments", label: "All Assignments", icon: ListChecks },
-  { id: "rules", label: "Rules Engine", icon: Settings2 },
+  { id: "rules", label: "Auto-Assign Rules", icon: Settings2 },
 ];
 
 export default function DistributionRulesPage() {
@@ -54,6 +55,7 @@ export default function DistributionRulesPage() {
   const { reps: apiReps } = useTeamMembers();
   const [roster, setRoster] = usePersistedState(REP_ROSTER_STORAGE_KEY, {});
   const [log, setLog] = usePersistedState(LOG_STORAGE_KEY, []);
+  const [rules] = usePersistedState(RULES_STORAGE_KEY, []);
   const [auditDrawerOpen, setAuditDrawerOpen] = useState(false);
   const [reassignModal, setReassignModal] = useState({ open: false, sourceRep: null, leadIds: [] });
   const [repFilter, setRepFilter] = useState(null);
@@ -119,7 +121,15 @@ export default function DistributionRulesPage() {
   }, [leads, rosterConfig]);
 
   const repByName = useMemo(() => new Map(reps.map((r) => [r.name, r])), [reps]);
-  const repById = useMemo(() => new Map(reps.map((r) => [r.id, r])), [reps]);
+  const repById = useMemo(() => {
+    const m = new Map();
+    reps.forEach((r) => {
+      m.set(r.id, r);
+      // also index by synthetic id pattern in case id was generated from name
+      m.set(`rep_${r.name.replace(/\s/g, "_")}`, r);
+    });
+    return m;
+  }, [reps]);
 
   const unassigned = leads.filter((l) => !l.lead_owner);
   const assignedCount = leads.length - unassigned.length;
@@ -196,41 +206,8 @@ export default function DistributionRulesPage() {
     });
   };
 
-  const distributeFIFO = (leadPool) => {
-    if (!leadPool.length) return toast.info("No leads to distribute");
-    if (!eligibleReps.length) return toast.error("No available reps with spare capacity");
-    const sorted = [...leadPool].sort(
-      (a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0)
-    );
-    const load = new Map(eligibleReps.map((r) => [r.name, r.open]));
-    const buckets = new Map();
-    let leftover = 0;
-    for (const lead of sorted) {
-      const best = eligibleReps
-        .filter((r) => load.get(r.name) < r.capacity)
-        .sort((a, b) => (load.get(a.name) - a.capacity) - (load.get(b.name) - b.capacity))[0];
-      if (best) {
-        load.set(best.name, load.get(best.name) + 1);
-        buckets.set(best.name, [...(buckets.get(best.name) || []), lead.id]);
-      } else {
-        leftover += 1;
-      }
-    }
-    buckets.forEach((ids, name) =>
-      batchUpdateLeads(ids, {
-        lead_owner: ownerPayload(repByName.get(name)),
-        last_updated: new Date().toISOString(),
-      })
-    );
-    const distributed = leadPool.length - leftover;
-    addLog(`FIFO: ${distributed} lead${distributed === 1 ? "" : "s"} distributed (oldest-first)`);
-    toast.success(`FIFO distributed ${distributed} leads`, {
-      description: leftover ? `${leftover} left — every rep is at capacity.` : "Oldest leads assigned first.",
-    });
-  };
-
   const handleUpdateRep = (repId, patch) => {
-    const rep = repById.get(repId);
+    const rep = repById.get(repId) || reps.find((r) => r.id === repId);
     if (!rep) return;
     const rosterPatch = {};
     if ("availability" in patch) {
@@ -256,17 +233,18 @@ export default function DistributionRulesPage() {
   };
 
   const combinedAuditLog = useMemo(() =>
-    (Array.isArray(log) ? log : []).map((entry) => ({
-      id: entry.id,
-      leadName: "—",
-      matchedRuleName: entry.message,
-      assignedTo: "Manual",
-      decisionTimeMs: 0,
-      timestamp: entry.at
-        ? new Date(entry.at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
-        : "",
-      triggerSource: "Manual Action",
-    })),
+    (Array.isArray(log) ? log : []).map((entry) => {
+      const isAuto = /round robin|fifo|auto/i.test(entry.message || "");
+      return {
+        id: entry.id,
+        matchedRuleName: entry.message,
+        assignedTo: "",
+        isAuto,
+        timestamp: entry.at
+          ? new Date(entry.at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+          : "",
+      };
+    }),
   [log]);
 
   return (
@@ -275,12 +253,12 @@ export default function DistributionRulesPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <GitBranch className="h-4.5 w-4.5" />
+            <Users2 className="h-4.5 w-4.5" />
           </div>
           <div>
-            <h1 className="text-base font-extrabold text-foreground tracking-tight">Distribution Rules</h1>
+            <h1 className="text-base font-extrabold text-foreground tracking-tight">Lead Distribution</h1>
             <p className="text-[11px] text-muted-foreground">
-              Manage rep workload, routing rules, and lead assignment engine.
+              Assign leads to telecallers, balance workload, and set auto-assignment rules.
             </p>
           </div>
         </div>
@@ -288,12 +266,11 @@ export default function DistributionRulesPage() {
           {unassigned.length > 0 && eligibleReps.length > 0 && (
             <Button
               size="sm"
-              variant="outline"
-              className="h-8 gap-1.5 text-xs font-medium"
-              onClick={() => distributeFIFO(unassigned)}
+              className="h-8 gap-1.5 text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
+              onClick={() => autoDistribute(unassigned)}
             >
-              <SortAsc className="h-3.5 w-3.5" />
-              FIFO Distribute ({unassigned.length})
+              <Zap className="h-3.5 w-3.5" />
+              Auto-Assign {unassigned.length} Leads
             </Button>
           )}
           <Button
@@ -303,7 +280,7 @@ export default function DistributionRulesPage() {
             onClick={() => setAuditDrawerOpen(true)}
           >
             <History className="h-3.5 w-3.5" />
-            Audit Log
+            Activity Log
             {Array.isArray(log) && log.length > 0 && (
               <span className="ml-0.5 rounded-full bg-primary/10 text-primary px-1.5 text-[10px] font-bold">
                 {log.length}
@@ -356,6 +333,7 @@ export default function DistributionRulesPage() {
             }}
             unassignedCount={unassigned.length}
             assignedCount={assignedCount}
+            activeRulesCount={Array.isArray(rules) ? rules.filter((r) => r.active).length : 0}
           />
           <RepWorkloadTable
             reps={reps}
@@ -369,36 +347,12 @@ export default function DistributionRulesPage() {
       )}
 
       {activeTab === "triage" && (
-        <div className="flex flex-col gap-5">
-          <UnassignedTriageQueue
-            leads={leads}
-            reps={reps}
-            onDistributeRoundRobin={(ids) => autoDistribute(leads.filter((l) => ids.includes(l.id)))}
-            onAssignToRep={(ids, rep) => assignLeads(ids, rep)}
-          />
-          {unassigned.length > 0 && eligibleReps.length > 0 && (
-            <div className="flex items-center gap-4 rounded-xl border border-border bg-card px-5 py-3.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <SortAsc className="h-4 w-4" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold text-foreground">FIFO Distribution</p>
-                <p className="text-[11px] text-muted-foreground">
-                  Assign oldest {unassigned.length} unassigned lead{unassigned.length !== 1 ? "s" : ""} first — fills reps with most remaining capacity.
-                </p>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-8 gap-1.5 text-xs font-medium shrink-0"
-                onClick={() => distributeFIFO(unassigned)}
-              >
-                <SortAsc className="h-3.5 w-3.5" />
-                Distribute (FIFO)
-              </Button>
-            </div>
-          )}
-        </div>
+        <UnassignedTriageQueue
+          leads={leads}
+          reps={reps}
+          onDistributeRoundRobin={(ids) => autoDistribute(leads.filter((l) => ids.includes(l.id)))}
+          onAssignToRep={(ids, rep) => assignLeads(ids, rep)}
+        />
       )}
 
       {activeTab === "assignments" && (
