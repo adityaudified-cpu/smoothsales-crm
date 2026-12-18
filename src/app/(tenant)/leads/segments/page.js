@@ -11,6 +11,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -38,9 +45,6 @@ const EMPTY_FORM = {
   city: "", priority: "all", createdWithinDays: "",
 };
 const MAX_EXPORT = 5000;
-
-const selectClass =
-  "h-9 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function formToFilters(form) {
   const stages =
@@ -226,34 +230,54 @@ export default function SegmentsPage() {
         </label>
         <label className="flex flex-col gap-1 text-xs font-medium">
           Lifecycle
-          <select className={selectClass} value={form.lifecycle} onChange={set("lifecycle")}>
-            <option value="all">Any lifecycle</option>
-            {LIFECYCLES.map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
+          <Select value={form.lifecycle} onValueChange={(v) => setForm((f) => ({ ...f, lifecycle: v, stage: "all" }))}>
+            <SelectTrigger className="h-9 text-xs bg-background">
+              <SelectValue placeholder="Any lifecycle" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any lifecycle</SelectItem>
+              {LIFECYCLES.map((v) => <SelectItem key={v} value={v}>{v}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </label>
         <label className="flex flex-col gap-1 text-xs font-medium">
           Stage
-          <select className={selectClass} value={form.stage} onChange={set("stage")}>
-            <option value="all">Any stage</option>
-            {(form.lifecycle !== "all"
-              ? LIFECYCLE_STAGES[form.lifecycle]
-              : Object.keys(STAGE_FROM_API)
-            ).map((v) => <option key={v} value={v}>{STAGE_FROM_API[v]}</option>)}
-          </select>
+          <Select value={form.stage} onValueChange={(v) => setForm((f) => ({ ...f, stage: v }))}>
+            <SelectTrigger className="h-9 text-xs bg-background">
+              <SelectValue placeholder="Any stage" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any stage</SelectItem>
+              {(form.lifecycle !== "all"
+                ? LIFECYCLE_STAGES[form.lifecycle]
+                : Object.keys(STAGE_FROM_API)
+              ).map((v) => <SelectItem key={v} value={v}>{STAGE_FROM_API[v]}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </label>
         <label className="flex flex-col gap-1 text-xs font-medium">
           Source
-          <select className={selectClass} value={form.source} onChange={set("source")}>
-            <option value="all">Any source</option>
-            {SOURCE_OPTIONS.map((v) => <option key={v} value={v}>{sourceLabel(v)}</option>)}
-          </select>
+          <Select value={form.source} onValueChange={(v) => setForm((f) => ({ ...f, source: v }))}>
+            <SelectTrigger className="h-9 text-xs bg-background">
+              <SelectValue placeholder="Any source" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any source</SelectItem>
+              {SOURCE_OPTIONS.map((v) => <SelectItem key={v} value={v}>{sourceLabel(v)}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </label>
         <label className="flex flex-col gap-1 text-xs font-medium">
           Priority
-          <select className={selectClass} value={form.priority} onChange={set("priority")}>
-            <option value="all">Any</option>
-            {Object.entries(PRIORITY_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
+          <Select value={form.priority} onValueChange={(v) => setForm((f) => ({ ...f, priority: v }))}>
+            <SelectTrigger className="h-9 text-xs bg-background">
+              <SelectValue placeholder="Any" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any</SelectItem>
+              {Object.entries(PRIORITY_LABEL).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </label>
         <label className="flex flex-col gap-1 text-xs font-medium">
           City
@@ -261,12 +285,20 @@ export default function SegmentsPage() {
         </label>
         <label className="flex flex-col gap-1 text-xs font-medium">
           Created within
-          <select className={selectClass} value={form.createdWithinDays} onChange={set("createdWithinDays")}>
-            <option value="">Any time</option>
-            {[1, 7, 30, 90].map((d) => (
-              <option key={d} value={d}>Last {d} day{d === 1 ? "" : "s"}</option>
-            ))}
-          </select>
+          <Select
+            value={form.createdWithinDays || "any"}
+            onValueChange={(v) => setForm((f) => ({ ...f, createdWithinDays: v === "any" ? "" : v }))}
+          >
+            <SelectTrigger className="h-9 text-xs bg-background">
+              <SelectValue placeholder="Any time" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">Any time</SelectItem>
+              {[1, 7, 30, 90].map((d) => (
+                <SelectItem key={d} value={String(d)}>Last {d} day{d === 1 ? "" : "s"}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
 
         <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2 md:col-span-3 xl:col-span-7">

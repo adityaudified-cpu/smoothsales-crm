@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Building, ChevronRight, Crown, FileText, Globe, IndianRupee, Mail, MapPin, Pencil, Phone, Plus, Search, Star, Trash2, Unlink, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useLeads } from "@/lib/hooks/use-leads";
 import { usePersistedState } from "@/lib/hooks/use-persisted-state";
@@ -149,7 +150,7 @@ export default function BusinessesPage() {
 
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         <div className="border-b border-border px-4 py-3"><h2 className="text-xs font-semibold">Unlinked leads <span className="font-normal text-muted-foreground">· {unlinkedLeads.length}</span></h2><p className="mt-0.5 text-[11px] text-muted-foreground">Attach each lead to an existing account, or create a new one from here.</p></div>
-        {unlinkedLeads.length ? <div className="divide-y divide-border/70">{unlinkedLeads.map((lead) => <div key={lead.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"><Link href={`/leads/active/${lead.id}`} className="text-xs font-medium hover:text-primary">{lead.lead_name || lead.name}<span className="ml-2 font-normal text-muted-foreground">{lead.city}</span></Link><select aria-label={`Link ${lead.lead_name || lead.name} to a business`} className="h-8 min-w-[220px] rounded-md border border-input bg-background px-2 text-xs" value="" onChange={(event) => { const value = event.target.value; if (value === NEW_BUSINESS) linkToNewBusiness(lead.id); else if (value) assignLead(lead.id, value); }}><option value="">Select business…</option>{accounts.map((account) => <option key={account.name} value={account.name}>{account.name}</option>)}<option value={NEW_BUSINESS}>+ Create new business…</option></select></div>)}</div> : <div className="p-8 text-center text-xs text-muted-foreground">Every lead is linked to a business.</div>}
+        {unlinkedLeads.length ? <div className="divide-y divide-border/70">{unlinkedLeads.map((lead) => <div key={lead.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"><Link href={`/leads/active/${lead.id}`} className="text-xs font-medium hover:text-primary">{lead.lead_name || lead.name}<span className="ml-2 font-normal text-muted-foreground">{lead.city}</span></Link><Select value={undefined} onValueChange={(value) => { if (value === NEW_BUSINESS) linkToNewBusiness(lead.id); else if (value) assignLead(lead.id, value); }}><SelectTrigger aria-label={`Link ${lead.lead_name || lead.name} to a business`} className="h-8 w-[220px] text-xs bg-background"><SelectValue placeholder="Select business…" /></SelectTrigger><SelectContent>{accounts.filter((a) => Boolean(a.name)).map((account) => <SelectItem key={account.name} value={account.name}>{account.name}</SelectItem>)}<SelectItem value={NEW_BUSINESS}>+ Create new business…</SelectItem></SelectContent></Select></div>)}</div> : <div className="p-8 text-center text-xs text-muted-foreground">Every lead is linked to a business.</div>}
       </div>
 
       <Sheet open={Boolean(openAccount)} onOpenChange={(open) => { if (!open) { setOpenAccountName(null); setAttachLeadId(""); } }}>
@@ -194,7 +195,7 @@ export default function BusinessesPage() {
                   ))}
                   {!openAccount.leads.length && <p className="p-4 text-center text-[11px] text-muted-foreground">No contacts linked yet.</p>}
                 </div>
-                {unlinkedLeads.length > 0 && <div className="mt-2 flex gap-2"><select aria-label="Add stakeholder" value={attachLeadId} onChange={(event) => setAttachLeadId(event.target.value)} className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-xs"><option value="">Add an unlinked lead…</option>{unlinkedLeads.map((lead) => <option key={lead.id} value={lead.id}>{lead.lead_name}</option>)}</select><Button size="sm" className="h-8 text-xs" disabled={!attachLeadId} onClick={() => { assignLead(attachLeadId, openAccount.name); setAttachLeadId(""); }}>Add</Button></div>}
+                {unlinkedLeads.length > 0 && <div className="mt-2 flex gap-2"><Select value={attachLeadId || undefined} onValueChange={setAttachLeadId}><SelectTrigger aria-label="Add stakeholder" className="h-8 flex-1 text-xs bg-background"><SelectValue placeholder="Add an unlinked lead…" /></SelectTrigger><SelectContent>{unlinkedLeads.map((lead) => <SelectItem key={lead.id} value={String(lead.id)}>{lead.lead_name || lead.name || "Lead"}</SelectItem>)}</SelectContent></Select><Button size="sm" className="h-8 text-xs" disabled={!attachLeadId} onClick={() => { assignLead(attachLeadId, openAccount.name); setAttachLeadId(""); }}>Add</Button></div>}
               </section>
 
               <section>

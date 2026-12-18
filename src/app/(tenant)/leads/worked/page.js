@@ -22,6 +22,13 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Sheet,
   SheetContent,
   SheetHeader,
@@ -263,21 +270,22 @@ export default function WorkedLeadsPage() {
       <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-xl border border-border/80 bg-card">
         <div className="flex flex-wrap items-center gap-1.5">
           {/* Rep Filter */}
-          <select
-            value={selectedRep}
-            onChange={(e) => setSelectedRep(e.target.value)}
-            className="h-7 text-xs rounded-lg border border-input bg-background px-2 font-medium"
-          >
-            <option value="all">All Telecallers</option>
-            {uniqueReps.map((rep) => (
-              <option key={rep} value={rep}>
-                {rep}
-              </option>
-            ))}
-          </select>
+          <Select value={selectedRep} onValueChange={setSelectedRep}>
+            <SelectTrigger aria-label="Filter by telecaller" className="h-8 w-auto min-w-[140px] text-xs bg-background">
+              <SelectValue placeholder="All Telecallers" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Telecallers</SelectItem>
+              {uniqueReps.filter(Boolean).map((rep) => (
+                <SelectItem key={rep} value={rep}>
+                  {rep}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
           {/* Outcome Filter */}
-          <div className="flex items-center gap-0.5 bg-muted/60 p-0.5 rounded-lg border border-border/60 text-xs">
+          <div className="flex items-center gap-0.5 bg-muted/60 p-0.5 rounded-lg border border-border/60 text-xs h-8">
             {[
               { id: "all", label: "All Outcomes" },
               { id: "connected", label: "Connected" },
@@ -289,7 +297,7 @@ export default function WorkedLeadsPage() {
                 type="button"
                 onClick={() => setOutcomeFilter(f.id)}
                 className={cn(
-                  "px-2 py-0.5 rounded text-[11px] font-semibold transition-colors",
+                  "px-2 py-1 rounded text-[11px] font-semibold transition-colors",
                   outcomeFilter === f.id
                     ? "bg-background text-foreground shadow-2xs"
                     : "text-muted-foreground hover:text-foreground"
@@ -301,15 +309,16 @@ export default function WorkedLeadsPage() {
           </div>
 
           {/* Date Filter */}
-          <select
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            className="h-7 text-xs rounded-lg border border-input bg-background px-2 font-medium"
-          >
-            <option value="all">All Dates</option>
-            <option value="today">Worked Today</option>
-            <option value="this_week">Worked This Week</option>
-          </select>
+          <Select value={dateFilter} onValueChange={setDateFilter}>
+            <SelectTrigger aria-label="Filter by worked date" className="h-8 w-auto min-w-[140px] text-xs bg-background">
+              <SelectValue placeholder="All Dates" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Dates</SelectItem>
+              <SelectItem value="today">Worked Today</SelectItem>
+              <SelectItem value="this_week">Worked This Week</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         {/* Search Input */}
@@ -319,7 +328,7 @@ export default function WorkedLeadsPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search worked leads..."
-            className="h-7 pl-8 text-xs bg-background"
+            className="h-8 pl-8 text-xs bg-background"
           />
           {searchQuery && (
             <button
