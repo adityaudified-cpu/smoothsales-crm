@@ -42,7 +42,6 @@ const ACTION_GROUPS = [
     actions: [
       { value: "LEAD_CREATED", label: "Lead Created" },
       { value: "LEAD_UPDATED", label: "Lead Updated" },
-      { value: "LEAD_DELETED", label: "Lead Deleted" },
       { value: "STAGE_CHANGED", label: "Stage Changed" },
       { value: "ASSIGNMENT_CHANGED", label: "Assignment Changed" },
     ],
@@ -60,10 +59,7 @@ const ACTION_GROUPS = [
     label: "Follow-ups",
     actions: [
       { value: "REMINDER_SET", label: "Follow-up Set" },
-      { value: "REMINDER_UPDATED", label: "Follow-up Updated" },
       { value: "REMINDER_COMPLETED", label: "Follow-up Completed" },
-      { value: "REMINDER_CANCELLED", label: "Follow-up Cancelled" },
-      { value: "REMINDER_SNOOZED", label: "Follow-up Snoozed" },
     ],
   },
   {
@@ -461,7 +457,8 @@ function ActivityRow({ item }) {
   const meta = ACTION_META[item.action] || ACTION_META.DEFAULT;
   const Icon = meta.icon;
   const detail = renderDetail(item.action, item.details, item.description);
-  const leadId = item.entityType === "LEAD" && item.entityId ? encodeLeadId(item.entityId) : null;
+  // Backend ActivityLogService.toFeedRow always sets entityId/entityName to the Customer (lead).
+  const leadId = item.entityId ? encodeLeadId(item.entityId) : null;
 
   return (
     <div className="group flex items-start gap-3 px-4 py-3 hover:bg-muted/30 transition-colors border-b border-border/50 last:border-0">
