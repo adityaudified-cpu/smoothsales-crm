@@ -176,7 +176,7 @@ export const PermissionsSectionPanel = React.forwardRef(function PermissionsSect
         {/* 1. ROLES DIRECTORY TAB */}
         <TabsContent value="roles" className="m-0 space-y-4">
           <Card className="p-3.5 bg-card border border-border rounded-xl shadow-none">
-            <search className="flex flex-wrap items-center gap-2.5">
+            <div role="search" className="flex flex-wrap items-center gap-2.5">
               <div className="relative flex-1 min-w-[200px]">
                 <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <Input
@@ -212,7 +212,7 @@ export const PermissionsSectionPanel = React.forwardRef(function PermissionsSect
                   <SelectItem value="OWN" className="text-xs">Own Assigned Only</SelectItem>
                 </SelectContent>
               </Select>
-            </search>
+            </div>
           </Card>
 
           {isLoading ? (
@@ -399,7 +399,7 @@ export const PermissionsSectionPanel = React.forwardRef(function PermissionsSect
         {/* 3. MEMBER ASSIGNMENTS TAB */}
         <TabsContent value="assignments" className="m-0 space-y-4">
           <Card className="p-3.5 bg-card border border-border rounded-xl shadow-none">
-            <search className="flex flex-wrap items-center gap-2.5">
+            <div role="search" className="flex flex-wrap items-center gap-2.5">
               <div className="relative flex-1 min-w-[200px]">
                 <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <Input
@@ -425,7 +425,7 @@ export const PermissionsSectionPanel = React.forwardRef(function PermissionsSect
                   ))}
                 </SelectContent>
               </Select>
-            </search>
+            </div>
           </Card>
 
           {/* Desktop Role Assignments Table */}

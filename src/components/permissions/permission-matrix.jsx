@@ -126,7 +126,7 @@ export function PermissionMatrix({
   return (
     <div className="space-y-4">
       <Card className="p-3.5 bg-card border border-border rounded-xl">
-        <search className="flex flex-wrap items-center justify-between gap-3">
+        <div role="search" className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 flex-1">
             <div className="relative flex-1 min-w-[200px] max-w-xs">
               <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -157,7 +157,7 @@ export function PermissionMatrix({
             <Switch checked={diffOnly} onCheckedChange={setDiffOnly} />
             <span>Differences only</span>
           </label>
-        </search>
+        </div>
       </Card>
 
       {dirtyRoleIds.length > 0 && (

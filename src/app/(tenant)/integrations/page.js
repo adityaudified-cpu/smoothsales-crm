@@ -37,12 +37,12 @@ const CATEGORIES = [
 function Metric({ icon: Icon, label, value, tone = "muted" }) {
   const tones = { success: "bg-success/10 text-success", warning: "bg-warning/10 text-warning", info: "bg-info/10 text-info", muted: "bg-muted text-muted-foreground" };
   return (
-    <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-card p-4">
+    <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2.5">
       <div className="min-w-0">
         <p className="truncate text-xs text-muted-foreground">{label}</p>
-        <p className="tabular truncate text-xl font-semibold tracking-tight text-foreground">{value}</p>
+        <p className="tabular truncate text-lg font-semibold tracking-tight text-foreground">{value}</p>
       </div>
-      <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-md", tones[tone])} aria-hidden><Icon className="h-4 w-4" /></span>
+      <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-md", tones[tone])} aria-hidden><Icon className="h-4 w-4" /></span>
     </div>
   );
 }
@@ -154,11 +154,11 @@ export default function IntegrationsPage() {
   };
 
   return (
-    <div className="space-y-5 pb-16">
-      <header className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-card p-5 sm:flex-row sm:items-center">
+    <div className="space-y-3 pb-8">
+      <header className="flex flex-col justify-between gap-2 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">Integrations</h1>
+            <h1 className="text-base font-semibold tracking-tight text-foreground">Integrations</h1>
             {state === "ready" && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs font-medium text-foreground">
                 <span className={cn("h-2 w-2 rounded-full", connected ? "bg-success" : "bg-muted-foreground/40")} aria-hidden />
@@ -166,7 +166,7 @@ export default function IntegrationsPage() {
               </span>
             )}
           </div>
-          <p className="max-w-prose text-sm text-muted-foreground">Bring leads in from your ads, websites and portals, and tell the ad platforms which ones became customers.</p>
+          <p className="max-w-prose text-xs text-muted-foreground">Bring leads in from your ads, websites and portals, and tell the ad platforms which ones became customers.</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button variant="outline" size="sm" onClick={load} disabled={refreshing}><RefreshCw className={cn(refreshing && "animate-spin")} /> Refresh</Button>
@@ -177,7 +177,7 @@ export default function IntegrationsPage() {
       </header>
 
       {state === "ready" && (
-        <div className="grid w-full min-w-0 grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="grid w-full min-w-0 grid-cols-2 gap-2 md:grid-cols-4">
           <Metric icon={CheckCheck} label="Connected" value={connected} tone="success" />
           <Metric icon={Layers} label="Available" value={catalog.filter((i) => i.available).length} tone="info" />
           <Metric icon={AlertTriangle} label="Needs attention" value={attention} tone={attention ? "warning" : "muted"} />

@@ -300,7 +300,7 @@ export const TeamsSectionPanel = React.forwardRef(function TeamsSectionPanel(
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 100);
       toast.success("Team directory CSV exported.");
     } catch (err) {
       toast.error(err?.message || "Failed to export CSV.");
@@ -484,7 +484,7 @@ export const TeamsSectionPanel = React.forwardRef(function TeamsSectionPanel(
         {/* 1. USERS DIRECTORY TAB */}
         <TabsContent value="users" className="m-0 space-y-4">
           <Card className="p-3.5 bg-card border border-border rounded-xl shadow-none">
-            <search className="flex flex-wrap items-center gap-2">
+            <div role="search" className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 min-w-[210px]">
                 <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <Input
@@ -592,7 +592,7 @@ export const TeamsSectionPanel = React.forwardRef(function TeamsSectionPanel(
                   Reset ({activeFiltersCount})
                 </Button>
               )}
-            </search>
+            </div>
           </Card>
 
           {/* Bulk Action Bar */}
@@ -629,6 +629,7 @@ export const TeamsSectionPanel = React.forwardRef(function TeamsSectionPanel(
                   <Select
                     value={bulkTeamTarget}
                     onValueChange={(teamId) => {
+                      if (!window.confirm(`Assign ${selectedIds.size} member(s) to this team?`)) return;
                       setBulkTeamTarget(teamId);
                       runBulkAction("ASSIGN_TEAM", { teamId });
                     }}
@@ -650,6 +651,7 @@ export const TeamsSectionPanel = React.forwardRef(function TeamsSectionPanel(
                   <Select
                     value={bulkRoleTarget}
                     onValueChange={(role) => {
+                      if (!window.confirm(`Change role for ${selectedIds.size} member(s)?`)) return;
                       setBulkRoleTarget(role);
                       runBulkAction("ASSIGN_ROLE", { role });
                     }}
@@ -1066,7 +1068,7 @@ export const TeamsSectionPanel = React.forwardRef(function TeamsSectionPanel(
         {/* 2. TEAMS & PODS TAB */}
         <TabsContent value="teams" className="m-0 space-y-4">
           <Card className="p-3.5 bg-card border border-border rounded-xl shadow-none">
-            <search className="flex flex-wrap items-center gap-2">
+            <div role="search" className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 min-w-[200px]">
                 <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <Input
@@ -1101,7 +1103,7 @@ export const TeamsSectionPanel = React.forwardRef(function TeamsSectionPanel(
                   <SelectItem value="INACTIVE" className="text-xs">Paused</SelectItem>
                 </SelectContent>
               </Select>
-            </search>
+            </div>
           </Card>
 
           {isLoadingMeta ? (

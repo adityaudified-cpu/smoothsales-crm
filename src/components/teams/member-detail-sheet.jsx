@@ -13,16 +13,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
+  AlertTriangle,
+  Briefcase,
   Clock,
   KeyRound,
   Loader2,
   Mail,
   Pencil,
   Phone,
+  RefreshCw,
   Send,
   ShieldCheck,
   Users,
-  Briefcase,
 } from "lucide-react";
 import { usersApi } from "@/lib/api/users";
 import { toast } from "sonner";
@@ -47,25 +49,29 @@ export function MemberDetailSheet({
 }) {
   const [activity, setActivity] = useState([]);
   const [loadingActivity, setLoadingActivity] = useState(false);
+  const [activityError, setActivityError] = useState(false);
 
-  useEffect(() => {
-    if (!open || !user?.id) return;
+  const fetchActivity = (userId) => {
     let active = true;
     setLoadingActivity(true);
+    setActivityError(false);
     usersApi
-      .activity(user.id, { page: 0, size: 15 })
+      .activity(userId, { page: 0, size: 15 })
       .then((res) => {
         if (active) setActivity(res.items || []);
       })
       .catch(() => {
-        if (active) setActivity([]);
+        if (active) { setActivity([]); setActivityError(true); }
       })
       .finally(() => {
         if (active) setLoadingActivity(false);
       });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
+  };
+
+  useEffect(() => {
+    if (!open || !user?.id) return;
+    return fetchActivity(user.id);
   }, [open, user?.id]);
 
   if (!user) return null;
@@ -238,6 +244,16 @@ export function MemberDetailSheet({
             <div className="flex items-center gap-2 py-4 text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Loading history...
+            </div>
+          ) : activityError ? (
+            <div className="flex items-center justify-between gap-2 py-2">
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <AlertTriangle className="h-3.5 w-3.5 text-destructive shrink-0" />
+                <span>Could not load activity.</span>
+              </div>
+              <Button type="button" variant="ghost" size="sm" className="h-7 text-xs gap-1" onClick={() => fetchActivity(user.id)}>
+                <RefreshCw className="h-3 w-3" /> Retry
+              </Button>
             </div>
           ) : activity.length === 0 ? (
             <p className="text-muted-foreground py-2">No security or membership events recorded yet.</p>

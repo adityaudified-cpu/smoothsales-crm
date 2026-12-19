@@ -303,7 +303,7 @@ function ActiveLeadsContent() {
   }, [allLeads]);
 
   return (
-    <div className="flex flex-col gap-2.5 pb-10 w-full" suppressHydrationWarning>
+    <div className="flex flex-col gap-2 pb-8 w-full" suppressHydrationWarning>
       {/* Page Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -351,7 +351,7 @@ function ActiveLeadsContent() {
       </div>
 
       {/* Attention queues */}
-      <div className="grid grid-cols-2 gap-1.5 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-1 md:grid-cols-3 xl:grid-cols-6">
         {ATTENTION_QUEUES.map((queue) => {
           const isActive = attentionQueue === queue.id;
           const count = attentionCounts[queue.id] || 0;
@@ -363,7 +363,7 @@ function ActiveLeadsContent() {
               title={queue.hint}
               aria-pressed={isActive}
               className={cn(
-                "relative flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left w-full transition-all duration-150 cursor-pointer shadow-xs",
+                "relative flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left w-full transition-all duration-150 cursor-pointer shadow-xs",
                 isActive
                   ? "border-primary bg-primary/[0.04] ring-1 ring-primary/30"
                   : "border-border bg-card hover:border-border/80 hover:bg-accent/40"
@@ -373,10 +373,10 @@ function ActiveLeadsContent() {
                 {count}
               </div>
               <div className="flex flex-col min-w-0 flex-1">
-                <div className="text-[11px] font-semibold leading-tight truncate text-foreground">
+                <div className="text-[10px] font-semibold leading-tight truncate text-foreground">
                   {queue.label}
                 </div>
-                <div className="text-[10px] leading-tight truncate text-muted-foreground mt-0.5">
+                <div className="text-[10px] leading-tight truncate text-muted-foreground">
                   {queue.hint}
                 </div>
               </div>

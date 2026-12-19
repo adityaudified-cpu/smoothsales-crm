@@ -329,7 +329,7 @@ function ActivitiesFollowupsHubContent() {
   };
 
   return (
-    <div className="space-y-4 pb-12">
+    <div className="space-y-2 pb-6">
       <PageHeader
         title="Follow-ups Hub"
         subtitle={`Queue & agenda (${summary.timezone || "Asia/Kolkata"}) · Prioritized callbacks, visits, and recurring cadences.`}
@@ -387,7 +387,7 @@ function ActivitiesFollowupsHubContent() {
       />
 
       {/* Bucket Queue Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2">
+      <div className="grid grid-cols-4 sm:grid-cols-4 xl:grid-cols-7 gap-1">
         {BUCKETS.map((b) => {
           const isActive = bucket === b.id;
           const count =
@@ -413,18 +413,18 @@ function ActivitiesFollowupsHubContent() {
                 setPage(0);
               }}
               aria-pressed={isActive}
-              className={`rounded-xl border px-3 py-2.5 text-left transition-all cursor-pointer ${
+              className={`rounded-lg border px-2 py-1.5 text-left transition-all cursor-pointer ${
                 isActive
                   ? "border-primary bg-primary/[0.06] ring-1 ring-primary/30"
                   : `border-border bg-card hover:bg-muted/40 ${accentRing}`
               }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="text-[11px] font-medium text-muted-foreground truncate">
+                <span className="text-[10px] font-medium text-muted-foreground truncate">
                   {b.label}
                 </span>
                 <span
-                  className={`text-sm font-bold tabular-nums ${
+                  className={`text-xs font-bold tabular-nums ${
                     b.tone === "rose" && count > 0
                       ? "text-rose-600 dark:text-rose-400"
                       : b.tone === "amber" && count > 0
@@ -441,8 +441,8 @@ function ActivitiesFollowupsHubContent() {
       </div>
 
       {/* Filters Toolbar */}
-      <Card className="p-3">
-        <div className="flex flex-col gap-2.5">
+      <Card className="p-2">
+        <div className="flex flex-col gap-2">
           {/* Row 1: Search + View Scope */}
           <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 justify-between">
             <div className="relative flex-1 max-w-md">
@@ -516,7 +516,7 @@ function ActivitiesFollowupsHubContent() {
           </div>
 
           {/* Row 2: Advanced Filters — Staff, Team, Date Range */}
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
+          <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-border">
             <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground shrink-0">
               <Filter className="h-3 w-3" />
               Advanced:

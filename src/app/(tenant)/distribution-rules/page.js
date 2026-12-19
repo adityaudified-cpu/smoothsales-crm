@@ -248,15 +248,15 @@ export default function DistributionRulesPage() {
   [log]);
 
   return (
-    <div className="flex w-full flex-col gap-0 pb-10">
+    <div className="flex w-full flex-col gap-0 pb-4">
       {/* Page Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
             <Users2 className="h-4.5 w-4.5" />
           </div>
           <div>
-            <h1 className="text-base font-extrabold text-foreground tracking-tight">Lead Distribution</h1>
+            <h1 className="text-sm font-extrabold text-foreground tracking-tight">Lead Distribution</h1>
             <p className="text-[11px] text-muted-foreground">
               Assign leads to telecallers, balance workload, and set auto-assignment rules.
             </p>
@@ -291,7 +291,7 @@ export default function DistributionRulesPage() {
       </div>
 
       {/* Tab Bar */}
-      <div className="flex items-center gap-1 border-b border-border mb-5 overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-1 border-b border-border mb-2 overflow-x-auto no-scrollbar">
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -301,7 +301,7 @@ export default function DistributionRulesPage() {
               type="button"
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                "flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap",
+                "flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-all whitespace-nowrap",
                 isActive
                   ? "border-primary text-primary"
                   : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
@@ -321,7 +321,7 @@ export default function DistributionRulesPage() {
 
       {/* Tab Content */}
       {activeTab === "overview" && (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-3">
           <DistributionTelemetryCards
             leads={leads}
             reps={reps}

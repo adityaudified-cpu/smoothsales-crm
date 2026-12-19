@@ -1102,7 +1102,7 @@ export function LeadTable({
   return (
     <div className="w-full bg-card border border-border rounded-xl shadow-sm overflow-hidden flex flex-col">
       {/* Scrollable Table Area with unified single scroll container */}
-      <div className="relative overflow-auto max-h-[calc(100vh-320px)] min-h-[300px] leads-table-scroll">
+      <div className="relative overflow-auto max-h-[calc(100vh-260px)] min-h-[300px] leads-table-scroll">
         <table
           className="w-full border-collapse text-[13px] text-left caption-bottom"
           style={{ width: table.getTotalSize(), minWidth: table.getTotalSize(), tableLayout: "fixed" }}

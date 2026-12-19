@@ -67,7 +67,7 @@ export function DistributionTelemetryCards({
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
       {cards.map((card) => {
         const isActive = activeFilter === card.id;
         const Icon = card.icon;
@@ -77,19 +77,19 @@ export function DistributionTelemetryCards({
             type="button"
             onClick={() => onSelectFilter(activeFilter === card.id && card.id !== "all" ? "all" : card.id)}
             className={cn(
-              "group relative flex flex-col justify-between rounded-xl border p-4 text-left transition-all duration-150 cursor-pointer select-none ring-2",
+              "group relative flex flex-col justify-between rounded-lg border p-2.5 text-left transition-all duration-150 cursor-pointer select-none ring-2",
               isActive
                 ? `${card.activeRing} ${card.activeBg} shadow-sm`
                 : "border-border bg-card ring-transparent hover:border-border/80 hover:bg-muted/20"
             )}
           >
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {card.label}
               </span>
               <div className="relative">
-                <div className={cn("flex h-7 w-7 items-center justify-center rounded-lg", isActive ? card.activeIcon : card.defaultIcon)}>
-                  <Icon className="h-3.5 w-3.5" />
+                <div className={cn("flex h-5 w-5 items-center justify-center rounded-md", isActive ? card.activeIcon : card.defaultIcon)}>
+                  <Icon className="h-3 w-3" />
                 </div>
                 {card.pulse && (
                   <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
@@ -101,31 +101,31 @@ export function DistributionTelemetryCards({
             </div>
 
             <div className="flex items-baseline justify-between gap-2">
-              <span className={cn("text-2xl font-bold tracking-tight tabular-nums", card.valueColor)}>
+              <span className={cn("text-lg font-bold tracking-tight tabular-nums", card.valueColor)}>
                 {card.value}
               </span>
-              <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold", card.badgeClass)}>
+              <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-semibold", card.badgeClass)}>
                 {card.badge}
               </span>
             </div>
 
-            <p className="mt-1.5 text-[11px] text-muted-foreground">{card.sub}</p>
+            <p className="mt-1 text-[10px] text-muted-foreground">{card.sub}</p>
 
             {isActive && card.id !== "all" && (
-              <span className="mt-2 text-[10px] text-primary font-medium">Click again to clear filter →</span>
+              <span className="mt-1 text-[10px] text-primary font-medium">Click again to clear →</span>
             )}
           </button>
         );
       })}
 
       {/* Engine Health card */}
-      <div className="relative flex flex-col justify-between rounded-xl border border-border bg-card p-4 select-none">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <div className="relative flex flex-col justify-between rounded-lg border border-border bg-card p-2.5 select-none">
+        <div className="flex items-center justify-between mb-1.5">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             Auto-Assign Engine
           </span>
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
-            <Zap className="h-3.5 w-3.5" />
+          <div className="flex h-5 w-5 items-center justify-center rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400">
+            <Zap className="h-3 w-3" />
           </div>
         </div>
 
@@ -134,15 +134,15 @@ export function DistributionTelemetryCards({
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
             <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
           </span>
-          <span className="text-base font-bold text-foreground">Running</span>
+          <span className="text-sm font-bold text-foreground">Running</span>
           {activeRulesCount > 0 && (
-            <span className="ml-auto rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 px-2 py-0.5 text-[10px] font-semibold">
+            <span className="ml-auto rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 px-1.5 py-0.5 text-[10px] font-semibold">
               {activeRulesCount} rule{activeRulesCount !== 1 ? "s" : ""}
             </span>
           )}
         </div>
 
-        <div className="mt-1.5 text-[11px] text-muted-foreground">
+        <div className="mt-1 text-[10px] text-muted-foreground">
           <span>{availableReps} of {reps.length} telecallers available</span>
         </div>
       </div>

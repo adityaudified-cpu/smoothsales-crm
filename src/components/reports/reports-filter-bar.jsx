@@ -269,7 +269,7 @@ export function ReportsFilterBar({
   return (
     <section
       aria-label="Report filters and actions"
-      className="rounded-xl border border-border bg-card p-3.5 sm:p-4 space-y-3"
+      className="rounded-lg border border-border bg-card p-2.5 sm:p-3 space-y-2"
     >
       {/* Tier 1: Date Presets, Custom Range, Scope & Export Actions */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -444,7 +444,7 @@ export function ReportsFilterBar({
       </div>
 
       {/* Tier 2: Uniform Filter Controls + Search + Rule Builder */}
-      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/80">
+      <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-border/80">
         <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mr-0.5">
           <SlidersHorizontal className="h-3 w-3" />
           Filters

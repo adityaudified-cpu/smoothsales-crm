@@ -7,19 +7,19 @@ export function PageHeader({ title, subtitle, actions, children, className }) {
   return (
     <div
       className={cn(
-        "flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-border mb-6",
+        "flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-border mb-3",
         className
       )}
     >
       <div className="min-w-0">
-        <h1 className="font-heading text-xl font-extrabold tracking-tight text-foreground truncate">
+        <h1 className="font-heading text-lg font-extrabold tracking-tight text-foreground truncate">
           {title}
         </h1>
         {subtitle && (
-          <p className="text-sm text-muted-foreground mt-0.5 truncate">{subtitle}</p>
+          <p className="text-xs text-muted-foreground mt-0.5 truncate">{subtitle}</p>
         )}
       </div>
-      {rightSlot && <div className="flex flex-wrap items-center gap-2 min-w-0">{rightSlot}</div>}
+      {rightSlot && <div className="flex flex-wrap items-center gap-2 min-w-0 shrink-0">{rightSlot}</div>}
     </div>
   );
 }

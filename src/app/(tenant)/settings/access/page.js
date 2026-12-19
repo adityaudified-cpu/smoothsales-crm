@@ -92,20 +92,20 @@ export default function SettingsAccessPage() {
     window.history.replaceState({}, "", url.toString());
   }, []);
 
-  const handleSectionChange = (nextSection) => {
+  const handleSectionChange = useCallback((nextSection) => {
     setSection(nextSection);
     syncUrl(nextSection, nextSection === "teams" ? teamsTab : permTab);
-  };
+  }, [syncUrl, teamsTab, permTab]);
 
-  const handleTeamsTabChange = (nextTab) => {
+  const handleTeamsTabChange = useCallback((nextTab) => {
     setTeamsTab(nextTab);
     syncUrl("teams", nextTab);
-  };
+  }, [syncUrl]);
 
-  const handlePermTabChange = (nextTab) => {
+  const handlePermTabChange = useCallback((nextTab) => {
     setPermTab(nextTab);
     syncUrl("permissions", nextTab);
-  };
+  }, [syncUrl]);
 
   const loadSharedData = useCallback(async () => {
     setIsLoadingMeta(true);
@@ -152,6 +152,12 @@ export default function SettingsAccessPage() {
     await loadSharedData();
     await refreshSession?.();
   }, [loadSharedData, refreshSession]);
+
+  const handleOpenPolicies = useCallback(() => {
+    setSection("permissions");
+    setPermTab("policies");
+    syncUrl("permissions", "policies");
+  }, [syncUrl]);
 
   const kpis = useMemo(() => {
     if (section === "teams") {
@@ -216,7 +222,7 @@ export default function SettingsAccessPage() {
   }, [section, stats, allUsers, teams, roles, catalog, hierarchyMode]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
         title="Settings"
         subtitle="Manage workspace configuration, team directory, reporting pods, custom roles, and access security."
@@ -357,18 +363,18 @@ export default function SettingsAccessPage() {
       </Card>
 
       {/* Focused 4-Card KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         {kpis.map((item) => {
           const Icon = item.icon;
           return (
-            <Card key={item.label} className="p-3.5 sm:p-4 bg-card border border-border rounded-xl flex items-start justify-between gap-3 shadow-none">
-              <div className="min-w-0 space-y-1">
+            <Card key={item.label} className="px-3 py-2.5 bg-card border border-border rounded-xl flex items-start justify-between gap-3 shadow-none">
+              <div className="min-w-0 space-y-0.5">
                 <p className="text-[11px] font-medium text-muted-foreground">{item.label}</p>
-                <p className="text-xl font-extrabold text-foreground tracking-tight tabular">{item.value}</p>
-                <p className="text-[11px] text-muted-foreground truncate">{item.sub}</p>
+                <p className="text-lg font-extrabold text-foreground tracking-tight tabular">{item.value}</p>
+                <p className="text-[10px] text-muted-foreground truncate">{item.sub}</p>
               </div>
-              <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <Icon className="h-4 w-4" aria-hidden="true" />
+              <div className="h-7 w-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
               </div>
             </Card>
           );
@@ -393,11 +399,7 @@ export default function SettingsAccessPage() {
           canEditTeam={canEditTeam}
           canDeleteTeam={canDeleteTeam}
           onDataChanged={handleDataChanged}
-          onOpenPolicies={() => {
-            setSection("permissions");
-            setPermTab("policies");
-            syncUrl("permissions", "policies");
-          }}
+          onOpenPolicies={handleOpenPolicies}
           onTotalUsersChange={setDirectoryTotal}
         />
       ) : canViewPermSection ? (

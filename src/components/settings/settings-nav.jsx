@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { Settings, Palette, Globe, SlidersHorizontal, UsersRound } from "lucide-react";
+import { Settings, UsersRound } from "lucide-react";
 import { useAuth } from "@/lib/auth/auth-context";
 import { hasAnyPermission, hasPermission } from "@/lib/auth/permissions";
 
@@ -27,13 +27,6 @@ export function SettingsNav() {
     ...(canTeamsAndPermissions
       ? [{ name: "Teams & Permissions", href: "/settings/access", icon: UsersRound }]
       : []),
-    ...(canGeneralSettings
-      ? [
-          { name: "Branding & Theme", href: "/settings/branding", icon: Palette },
-          { name: "Custom Fields", href: "/settings/custom-fields", icon: SlidersHorizontal },
-          { name: "Custom Domain", href: "/settings/domain", icon: Globe },
-        ]
-      : []),
   ];
 
   return (
@@ -42,10 +35,7 @@ export function SettingsNav() {
         const Icon = tab.icon;
         const isActive =
           pathname === tab.href ||
-          (tab.href === "/settings/access" &&
-            (pathname?.startsWith("/settings/access") ||
-              pathname === "/teams" ||
-              pathname === "/permissions"));
+          (tab.href === "/settings/access" && pathname?.startsWith("/settings/access"));
 
         return (
           <Link

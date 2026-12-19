@@ -252,7 +252,7 @@ export default function ReportsPage() {
   const currency = meta?.currency || "INR";
 
   return (
-    <div className="space-y-5 pb-20">
+    <div className="space-y-2 pb-8">
       <PageHeader
         title="Reports & Analytics"
         subtitle={
@@ -344,7 +344,7 @@ export default function ReportsPage() {
         </div>
       ) : (
         <Tabs value={tab} onValueChange={setTab} className="space-y-5">
-          <div className="sticky top-0 z-20 -mx-1 px-1 pt-1 pb-2 bg-background/95 backdrop-blur-sm border-b border-border/60">
+          <div className="sticky top-0 z-20 -mx-1 px-1 pt-0.5 pb-1 bg-background/95 backdrop-blur-sm border-b border-border/60">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <TabsList className="h-auto flex-wrap justify-start bg-muted/60">
                 <TabsTrigger value="executive" className="gap-1.5 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm">
@@ -385,7 +385,7 @@ export default function ReportsPage() {
             </div>
           </div>
 
-          <TabsContent value="executive" className="space-y-6 mt-0">
+          <TabsContent value="executive" className="space-y-4 mt-0">
             <div id="rep-kpis" className="scroll-mt-16">
               <ReportsKpiStrip kpis={data?.kpis} currency={currency} />
             </div>

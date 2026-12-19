@@ -57,9 +57,9 @@ export function RepWorkloadTable({
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/20 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/20 px-3 py-1.5">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary">
+          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-primary">
             <Users className="h-3.5 w-3.5" />
           </div>
           <div>
