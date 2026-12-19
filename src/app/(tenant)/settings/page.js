@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -56,17 +56,23 @@ export default function SettingsPage() {
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  const load = async () => {
+  const retryCountRef = useRef(0);
+
+  const load = useCallback(async ({ reset = false } = {}) => {
+    if (reset) retryCountRef.current = 0;
+    if (retryCountRef.current >= 3) return;
     setError(null);
     try {
       const data = await settingsApi.getTenant();
+      retryCountRef.current = 0;
       setSaved(data);
       setForm(data);
     } catch (err) {
+      retryCountRef.current += 1;
       setError(err?.message || "Could not load settings");
     }
-  };
-  useEffect(() => { load(); }, []);
+  }, []);
+  useEffect(() => { load(); }, [load]);
 
   const dirty = useMemo(() => form && saved && FIELDS.some((f) => form[f] !== saved[f]), [form, saved]);
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
@@ -109,7 +115,7 @@ export default function SettingsPage() {
         <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 sm:flex-row sm:items-center">
           <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" aria-hidden />
           <p className="flex-1 text-sm text-foreground">{error}</p>
-          <Button size="sm" variant="outline" onClick={load}>Try again</Button>
+          <Button size="sm" variant="outline" onClick={() => load({ reset: true })}>Try again</Button>
         </div>
       ) : !form ? (
         <div className="space-y-4" aria-busy="true" aria-label="Loading settings">

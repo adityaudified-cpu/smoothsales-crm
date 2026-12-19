@@ -207,8 +207,9 @@ export function TeamFormDialog({ open, onOpenChange, editTeam, allUsers = [], on
                 id={`${idPrefix}-target`}
                 type="number"
                 min={0}
+                max={99999}
                 value={targetMonthlyLeads}
-                onChange={(e) => setTargetMonthlyLeads(e.target.value)}
+                onChange={(e) => setTargetMonthlyLeads(e.target.value < 0 ? "0" : e.target.value)}
                 placeholder="e.g. 250"
                 className="h-9 text-xs bg-background tabular"
               />

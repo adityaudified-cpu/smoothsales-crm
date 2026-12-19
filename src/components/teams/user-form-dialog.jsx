@@ -366,7 +366,7 @@ export function UserFormDialog({
                     None (Top-Level / Direct)
                   </SelectItem>
                   {managerCandidates.map((u) => (
-                    <SelectItem key={u.id} value={u.id} className="text-xs">
+                    <SelectItem key={u.id} value={String(u.id)} className="text-xs">
                       {u.fullName} ({getRoleDisplayLabel(u.role)})
                     </SelectItem>
                   ))}

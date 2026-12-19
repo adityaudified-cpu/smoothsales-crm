@@ -479,6 +479,9 @@ export const PermissionsSectionPanel = React.forwardRef(function PermissionsSect
                         </td>
                         <td className="py-2.5 px-4 text-right">
                           <div className="inline-flex items-center gap-2">
+                            {reassigningUserId === u.id && (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground shrink-0" />
+                            )}
                             <Select
                               value={matchedRole?.id != null ? String(matchedRole.id) : ""}
                               disabled={!canAssignMembers || reassigningUserId === u.id}

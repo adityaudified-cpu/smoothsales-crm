@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -155,14 +155,14 @@ export function OrgHierarchyTree({
     return { roots: rootNodes, childrenMap: children };
   }, [users]);
 
-  const toggleCollapse = (id) => {
+  const toggleCollapse = useCallback((id) => {
     setCollapsedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  };
+  }, []);
 
   return (
     <div className="space-y-4">
